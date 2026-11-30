@@ -1155,3 +1155,37 @@ Offen für Martin (am iPhone mit 0.4.15):
 - Entwurf: Text tippen und diktieren, App im App-Umschalter wegwischen, neu öffnen. Der Text steht im Feld und ist nach dem Senden weg.
 
 Version: `project.yml` 0.4.14 auf 0.4.15. Nicht gepusht, kein Tag. Das übernimmt das Skript.
+
+## Nachtbau 30. November 2026, 20:30 (Version 0.4.16)
+
+Ein Backlog-Eintrag: Jarvis gibt Dokumente direkt im Jarvis-Chat weiter (Martin, 30.11.2026, Antwort auf H-678).
+
+Gebaut:
+- `JarvisFiles` in RelayCore: sucht in einer Antwort die Dateien aus dem Home, als Markdown-Link (mit `<…>` auch mit Leerzeichen, auch `![Bild](…)` und `file://`), als Pfad in Code-Zeichen (Leerzeichen erlaubt, der Pfad muss allein stehen) und frei im Satz. Zeilenangaben (`:42`) fallen weg, `..` wird aufgelöst, Codeblöcke zählen nicht, höchstens 6 je Antwort. `allowed`: nur `~/…` oder `/home/<name>/…` mit Dateiendung, kein Ordner mit führendem Punkt, keine Schlüssel- und Tresorendungen, keine Namen mit „Passwort“, „Kennwort“, „Zugangsdaten“, „credential“, „secret“, kein `id_…`. 8 Tests in `JarvisFilesTests`.
+- JarvisFilesView.swift: `JarvisFileRow` zeigt je bestätigter Datei die vorhandene Marke `FileChip` (Kennung `jarvisFile`). `JarvisFileRefs` fragt den PC mit `file_info`, merkt sich Bestätigtes in UserDefaults (höchstens 300) und Absagen bis zum nächsten Start.
+- JarvisView.swift: Marken unter jeder fertigen Antwort (auch unter Rückmeldungen des Chiefs), der Verlauf folgt ihnen, wenn er am Ende steht. Antippen fragt den Stand der Datei neu ab und öffnet `FileViewerView` (Vorschau, Teilen, Sichern); ohne Verbindung öffnet sich die schon geladene Kopie. `openURL` im Jarvis-Chat: Links auf Dateien öffnen die Vorschau, alles andere geht ans System.
+- MarkdownView.swift: Der markierbare Antworttext (`SelectableBlocks`, UITextView) leitet Link-Tipps jetzt an `openURL` der Umgebung. Vorher gingen sie direkt ans System, ein Link auf einen Pfad tat dort nichts.
+- Mock-Gateway: Eine Frage mit „Bericht“ wird mit einem Link auf `bericht.pdf`, einem Pfad auf `diagramm.png`, einer fehlenden Datei und einer Datei unter `~/.ssh` beantwortet. UI-Test `InfoTests.test33_JarvisGivesDocument`: zwei Marken, keine für die fehlende und die versteckte Datei, kein `file_info` für `.ssh`, Tipp öffnet die Vorschau mit `file_get`. Der Tipp auf den Link im Text ist dort nur ein Hinweis, kein harter Prüfpunkt.
+- Doku: `docs/jarvis-dokumente.md` (Schreibweisen, Regeln, Satz für den Prompt am PC), README, feature-parity F17, CHANGELOG.
+
+Entscheidungen:
+- Kein neuer Aufruf und kein Anhang-Feld im Protokoll. Der Pfad im Text genügt, weil Agenten Dateien ohnehin mit vollem Pfad nennen und das Gateway `file_info` und `file_get` schon hat. So wirkt es ohne Gateway-Änderung und auch für alte Antworten im Verlauf.
+- Jede genannte Datei aus dem Home bekommt eine Marke, nicht nur ausdrücklich „mitgegebene“. Schreibt der Chief „abgelegt in `…/Notiz.md`“, lässt sich die Notiz antippen. Das ist gewollt, kann aber Marken bringen, die niemand bestellt hat.
+- Versteckte Ordner sind ganz gesperrt. Damit fallen auch Handy-Uploads unter `~/.local/share/notifyd/uploads/` heraus. Das war mir lieber als eine Ausnahme in einem Ordnerbaum, in dem sonst Schlüssel liegen.
+- `/tmp` gibt es im Jarvis-Chat nicht (der Eintrag sagt: nur Dateien aus dem Home), obwohl das Gateway es erlauben würde.
+- Marken erscheinen erst, wenn der PC die Datei bestätigt hat. Ein abgeschnittener oder falscher Pfad bleibt Text, statt eine Marke zu zeigen, die beim Antippen scheitert.
+- Die Namensliste für Zugangsdaten ist kurz gehalten. Eine harmlose Datei mit „Passwort“ im Namen bekommt keine Marke. Tippt man einen Link darauf an, sagt die App, warum.
+
+Risiken:
+- Nichts davon ist lokal kompiliert (kein Swift am Bau-PC). Die Regeln von `JarvisFiles` habe ich mit einer Python-Nachbildung gegen alle Testfälle laufen lassen (46 Prüfungen ohne Abweichung), das ersetzt den Swift-Lauf in der CI nicht.
+- Der Link-Tipp im markierbaren Text hängt an der iOS-17-Schnittstelle `textView(_:primaryActionFor:defaultAction:)`. Greift sie nicht, bleiben die Marken, nur der Link im Text tut dann nichts. Webadressen in Jarvis-Antworten laufen jetzt auch über diesen Weg und sollten sich wie bisher in Safari öffnen. Das bitte am iPhone einmal antippen.
+- Ob Apples Markdown einen Link mit Leerzeichen im Pfad (`<…>`) als antippbaren Link setzt, ist ungeprüft. Die Marke darunter hängt nicht daran.
+- Zwei Schreibweisen derselben Datei (`~/a.pdf` und der ausgeschriebene Pfad) ergeben eine Marke, weil nach dem Pfad des Gateways zusammengefasst wird.
+- Wurde eine Datei am PC geändert und das iPhone ist ohne Verbindung, zeigt die Vorschau den alten Stand.
+
+Offen:
+- PC-Seite: Jarvis und der Chief brauchen den Hinweis in ihrem Prompt, dass sie Dateien als Link mit vollem Pfad mitgeben. Der Satz steht in `docs/jarvis-dokumente.md`. Nicht Teil dieses Baus (anderes Repo, Prompt am PC).
+- Der Eintrag verlangt „am iPhone getestet mit einem PDF aus `~/Dokumente`“. Das ist nicht geschehen und geht von hier aus nicht. Bitte am iPhone mit 0.4.16: Jarvis um ein PDF bitten (oder selbst einen vollen Pfad in eine Frage schreiben lassen), Marke antippen, Vorschau, Teilen. Dann einen Weblink in einer Jarvis-Antwort antippen.
+- Die Memory-Notiz „Dateien ans Handy“ (SendUserFile landet in der Claude-App) stimmt weiter, bekommt aber nach dem Test am iPhone den Zusatz, dass der Weg über den Jarvis-Chat jetzt geht.
+
+Version: `project.yml` 0.4.15 auf 0.4.16. Nicht gepusht, kein Tag. Das übernimmt das Skript.
