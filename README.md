@@ -31,7 +31,10 @@ iPhone 16 Pro (iOS 17 oder neuer).
   ohne Verbindung zum PC, mit dem Hinweis „Stand von …“.
 - **Nutzung & Limits** pro Konto, **RAM-Monitor** mit Schließen und Wiederöffnen
 - **Jarvis per Sprache:** Jarvis ist der eingebaute Sprachassistent von Relay für Fragen an das Gateway (kein Agent
-  von Christopher). Mikrofon antippen und sprechen. Nach einer kurzen Pause fragt Jarvis von selbst; der rote Knopf
+  von Christopher). Mikrofon antippen und sprechen. Nach einer Sprechpause fragt Jarvis von selbst (seit 0.4.16 nach 8 Sekunden
+  statt 3, einstellbar im Jarvis-Menü unter „Sprechpause bis zum Senden“; in den letzten 3 Sekunden zeigt ein Hinweis
+  mit Countdown das nahende Ende, Weitersprechen nimmt weiter auf; Folgerunden im Gesprächsmodus bleiben bei
+  3 Sekunden); der rote Knopf
   beendet die Aufnahme und legt den Text ins Schreibfeld, Senden während der Aufnahme schickt ihn gleich ab. Die
   Erkennung läuft auf dem iPhone und nutzt das Vokabular des Gateways (`voice_vocab`). Die Antwort wird Satz für Satz
   vorgelesen. Seit 0.4.6 kann Jarvis Deutsch mit Supertonic 3 (Stimme M2) sprechen, auf dem iPhone und ohne Netz:

@@ -1166,7 +1166,7 @@ Gebaut:
 - JarvisView.swift: Marken unter jeder fertigen Antwort (auch unter Rückmeldungen des Chiefs), der Verlauf folgt ihnen, wenn er am Ende steht. Antippen fragt den Stand der Datei neu ab und öffnet `FileViewerView` (Vorschau, Teilen, Sichern); ohne Verbindung öffnet sich die schon geladene Kopie. `openURL` im Jarvis-Chat: Links auf Dateien öffnen die Vorschau, alles andere geht ans System.
 - MarkdownView.swift: Der markierbare Antworttext (`SelectableBlocks`, UITextView) leitet Link-Tipps jetzt an `openURL` der Umgebung. Vorher gingen sie direkt ans System, ein Link auf einen Pfad tat dort nichts.
 - Mock-Gateway: Eine Frage mit „Bericht“ wird mit einem Link auf `bericht.pdf`, einem Pfad auf `diagramm.png`, einer fehlenden Datei und einer Datei unter `~/.ssh` beantwortet. UI-Test `InfoTests.test33_JarvisGivesDocument`: zwei Marken, keine für die fehlende und die versteckte Datei, kein `file_info` für `.ssh`, Tipp öffnet die Vorschau mit `file_get`. Der Tipp auf den Link im Text ist dort nur ein Hinweis, kein harter Prüfpunkt.
-- Doku: `docs/jarvis-dokumente.md` (Schreibweisen, Regeln, Satz für den Prompt am PC), README, feature-parity F17, CHANGELOG.
+- Doku: `docs/jarvis-dokumente.md` (Schreibweisen, Regeln, Satz für den Prompt am PC), README, feature-parity F17 (seit dem Nachtbau 23:21 Zeile F18, die Kennung F17 war doppelt vergeben), CHANGELOG.
 
 Entscheidungen:
 - Kein neuer Aufruf und kein Anhang-Feld im Protokoll. Der Pfad im Text genügt, weil Agenten Dateien ohnehin mit vollem Pfad nennen und das Gateway `file_info` und `file_get` schon hat. So wirkt es ohne Gateway-Änderung und auch für alte Antworten im Verlauf.
@@ -1204,3 +1204,46 @@ CI Runde 2 (Lauf 46508556569, 30.11.2026 21:35 bis 22:14): `core-tests`, `ipa` u
 - Vermutung: Der Test scrollte, bis die Überschrift „Jarvis-Agent“ im Baum stand, und wartete dann. Der Abschnitt fragt `get_config` aber erst ab, wenn eine seiner Zeilen gebaut ist, und eine List baut nur, was im Bild ist. Steht nur die Überschrift am unteren Rand, kommt keine Abfrage. Wie hoch die Abschnitte darüber sind, hängt an Daten mit Uhrzeit (Nutzung mit Prognose), das würde erklären, warum es um 21:00 grün und um 22:10 zweimal rot war.
 - Geändert (nur der Test): Er scrollt weiter, bis der feste Hinweistext des Abschnitts im Baum steht oder `get_config` angekommen ist. Die Zusicherung selbst ist unverändert hart. Scheitert sie wieder, steht in der Fehlermeldung, ob Überschrift und Abschnitt zu sehen waren, ob die Einstellungen offen waren und ob „Nur verbunden einstellbar“ oder „Lade ...“ dastand. Dann stimmt die Vermutung nicht, und die Meldung zeigt, wo zu suchen ist.
 - Nicht lokal kompiliert (kein Swift am Bau-PC).
+
+## Nachtbau 30. November 2026, 23:21 (Version 0.4.16, zweiter Anlauf)
+
+Zwei Backlog-Einträge: „Jarvis gibt Dokumente direkt im Jarvis-Chat weiter“ (zurück aus dem Nachtbau 20:30, dort CI nicht grün) und „Jarvis-Diktat bricht bei Denkpausen ab“ (Martin, 30.11.2026, Antwort auf H-683).
+
+### Eintrag 1, Dokumente im Jarvis-Chat: übernommen, nicht neu gebaut
+
+- Der Zweig `nachtbau/2026-11-30-2030` war nie auf main. Seine fünf Commits sind hier unverändert übernommen (cherry-pick): das Feature, Version 0.4.16, die Doku, die Reparatur am Sitzungs-Chat aus CI-Runde 1 und die Reparatur an `InfoTests.test16` aus Runde 2. Was gebaut ist und welche Entscheidungen dahinterstehen, steht im Abschnitt „Nachtbau 30. November 2026, 20:30“ direkt darüber.
+- Den Code des Features habe ich noch einmal ganz gelesen (JarvisFiles, JarvisFilesView, die Stellen in JarvisView und MarkdownView, Mock, Test 33) und nichts gefunden, das ich ändern würde. In CI-Runde 1 des Vorlaufs waren `core-tests`, `ipa` und der neue `InfoTests.test33_JarvisGivesDocument` grün. Rot waren in Runde 1 und 2 zwei andere Tests (`ComposeTests.test04_OutboxWhenOffline`, `InfoTests.test16_JarvisAgentSettings`), beide ohne erkennbaren Zusammenhang mit dem Feature.
+- **Lücke:** Warum Runde 3 des Vorlaufs (Lauf 46515887669, 22:21 bis 23:21) rot war, weiß ich nicht. Das Skript legt nach der dritten Runde keinen Fehlerauszug mehr ab, und Netzwerkdienste (also auch `gh run view`) waren mir in diesem Lauf untersagt. Ich habe den Stand deshalb nach dem beurteilt, was lokal vorliegt. Es kann sein, dass dieselbe Ursache diesen Lauf wieder rot macht. Wer das klären will: `gh run view 46515887669 -R SailingInstructor85/relay-ios --log-failed | tail -250`.
+- Die Reparatur am Sitzungs-Chat (nur die Nachrichten im `LazyVStack`, alles danach in einem gewöhnlichen `VStack`) habe ich im Zusammenhang gelesen und behalten. Sie ist klein und aus dem Hauptthread-Abbild begründet. Ob sie in einer CI je grün gelaufen ist, ist nicht belegt (Runde 2 brach vor den Chat-Tests ab, Runde 3 unbekannt).
+- feature-parity: Die Zeile zu den Dokumenten hieß F17 wie die schon vorhandene Zeile zum Diktat bei wechselndem Mikrofon. Sie heißt jetzt F18.
+
+### Eintrag 2, Diktat bricht bei Denkpausen ab
+
+Ursache (aus dem Backlog-Eintrag, am Code bestätigt): `VoiceIO.pauseLimit = 3` beendete jede Aufnahme 3 s nach dem letzten erkannten Wort, und `JarvisView.startVoice` schickt den Text nach einem Ende durch Pause sofort ab.
+
+Gebaut:
+- `DictationPause` in RelayCore (neu): die Pause für das Jarvis-Feld (`limit`: Standard 8 s, wählbar 3, 5, 8, 12, 20 s, Schlüssel `jarvisPauseSeconds`; Folgerunde im Gesprächsmodus immer 3 s), der Stand einer laufenden Aufnahme (`state`: läuft, endet in N s, endet), der Text des Hinweises und die Zählung gescheiterter Erkennungen. 7 Tests in `DictationPauseTests`, darunter der Anlass: 6 s Stille mitten im Satz beenden die Aufnahme nicht.
+- Voice.swift: `listen(pause:)` mit der bisherigen Pause als Vorgabe. Der Wächter fragt `DictationPause.state` und setzt `pauseLeft` (verbleibende Sekunden, nur in den letzten 3 s einer Pause, die länger als 3 s ist). Ein neues Wort nimmt den Hinweis sofort weg.
+- Zweite Ursache, im Code gefunden: `segmentEnded` zählte jedes Ende einer Erkennung ohne neuen Text und beendete die Aufnahme nach dem vierten. Bei 3 s Pause fiel das nicht auf. Bei 8 s oder mehr kann iOS die Erkennung in der Stille mehrmals von selbst beenden (ein Fehler „nichts gehört“ gilt hier als Ende), und die Aufnahme wäre trotz erlaubter Pause zu Ende gewesen. Jetzt zählen nur Erkennungen, die nach weniger als 1 s wieder enden. Eine Endlosschleife kann daraus nicht werden: Der Wächter beendet die Aufnahme in jedem Fall über die Pause oder über die 10 s ohne jedes Wort am Anfang.
+- JarvisView.swift: Die erste Runde eines Diktats (Mikrofon-Knopf, Kurzbefehl) bekommt die eingestellte Pause, Folgerunden im Gesprächsmodus 3 s. Unter dem mitlaufenden Text steht in den letzten 3 s „Pause erkannt. Ich sende in N s, sprich einfach weiter.“ (Kennung `jarvisPauseHint`), der Mikrofon-Knopf wird orange und bekommt einen pulsierenden Rand (`PauseRing`). Im Menü oben rechts steht nach „Gesprächsmodus“ der Punkt „Sprechpause bis zum Senden“ als Untermenü. Im Nutzungsprotokoll steht nach einem Ende durch Pause „aufnahme endete nach pause“ mit der geltenden Grenze, damit sich ein Abbruch künftig ohne Blick in den Code einordnen lässt.
+- UI-Test: `test11_JarvisMenuAndVocab` sieht nach dem Öffnen des Menüs nach dem neuen Punkt (weicher Prüfpunkt). Der Countdown selbst hat keinen UI-Test: Im Simulator gibt es kein Mikrofon, die Testaufnahme läuft ohne Wächter.
+
+Entscheidungen und Annahmen:
+- Standard 8 s. Der Eintrag nennt „etwa 8 bis 10 s“ und als Maßstab 6 s Pause mitten im Satz. 8 s lässt dafür 2 s Luft und hält die Wartezeit nach dem letzten Wort erträglich. Wer fertig ist, tippt Senden.
+- „Im Gespräch mit Vorlesen kurz lassen“ habe ich so gelesen: Der Sprachmodus (Autofahrt) bleibt bei 3 s, und im Gesprächsmodus von Jarvis bleiben die Folgerunden bei 3 s. Die erste Runde ist auch im Gesprächsmodus lang. Grund: Gesprächsmodus und „Antworten vorlesen“ sind die Voreinstellung. Wäre die Pause dort ganz kurz geblieben, hätte sich für Martin vermutlich nichts geändert. **Das ist eine Annahme, bitte bestätigen oder korrigieren.** Folge: Wer in einer Folgerunde lange frei spricht, wird dort weiter nach 3 s abgeschnitten.
+- Die Einstellung liegt im Jarvis-Menü neben „Gesprächsmodus“ und nicht in den Einstellungen der App, weil sie nur das Jarvis-Feld betrifft und dort auch die anderen Schalter des Gesprächs stehen.
+- Sitzungs-Chat, Vault-Chat und Antwortfelder bleiben bei 3 s. Dort landet der Text im Feld und geht nicht von selbst raus, ein Abbruch kostet nur einen Tipp. Sollen sie auch länger warten, ist das eine Zeile je Aufruf (`listen(pause:)`).
+- Kein Ton und kein Vibrieren vor dem Ende: iOS unterdrückt Haptik während einer Aufnahme in der Regel, und ein Ton liefe ins eigene Mikrofon.
+
+Risiken:
+- Nichts davon ist lokal kompiliert (kein Swift am Bau-PC) und nichts am iPhone gehört. Der Eintrag verlangt „am iPhone getestet“, das steht aus. Bitte mit 0.4.16: im Jarvis-Feld sprechen, mitten im Satz 6 s schweigen, weitersprechen. Erwartet: Nach etwa 5 s Stille erscheint der Hinweis mit Countdown, beim Weitersprechen verschwindet er, der Text davor bleibt.
+- Ob der Text vor einer langen Pause vollständig bleibt, hängt an der Erkennung von iOS: Nach einer Pause beginnt sie manchmal von vorn, das fängt `DictationText.restarted` ab (seit 0.3.x). Mit längeren Pausen wird dieser Weg häufiger begangen als bisher.
+- Wer bisher nach dem letzten Wort einfach wartete, wartet jetzt 8 s statt 3 s, bis Jarvis antwortet. Das ist der Preis. Abkürzen: Senden tippen oder die Pause im Menü kleiner stellen.
+- Der Hinweis hängt daran, dass die Erkennung Teilergebnisse liefert. Spricht jemand weiter und iOS liefert 3 s lang kein neues Wort, endet die Aufnahme trotzdem.
+
+Offen:
+- Test am iPhone für beide Einträge (siehe oben und Abschnitt 20:30).
+- PC-Seite zu Eintrag 1 unverändert offen: Der Satz für den Prompt von Jarvis und Chief steht in `docs/jarvis-dokumente.md`.
+- Ergebnis der dritten CI-Runde des Vorlaufs ansehen, falls dieser Lauf rot wird.
+
+Version: bleibt 0.4.16 (letzter Tag v0.4.15, 0.4.16 wurde nie veröffentlicht). Nicht gepusht, kein Tag. Das übernimmt das Skript.

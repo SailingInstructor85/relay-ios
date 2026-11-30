@@ -8,11 +8,18 @@ Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Ve
 - Jarvis kann dir Dokumente direkt im Jarvis-Chat geben. Nennt Jarvis oder der Chief in einer Antwort eine Datei vom PC, zum Beispiel ein PDF oder ein Bild, steht sie unter der Antwort als antippbare Marke mit Namen und Größe. Ein Tipp öffnet die Vorschau in Relay. Von dort lässt sich die Datei teilen (an jede App, AirDrop, Drucken) oder in „Dateien“ sichern. Langes Drücken auf die Marke bietet dasselbe ohne Umweg.
 - Ein Link auf eine Datei im Text der Antwort ist jetzt antippbar und öffnet dieselbe Vorschau.
 - Was einmal geöffnet war, öffnet sich danach auch ohne Verbindung zum PC, zum Beispiel unterwegs im Funkloch.
+- Kurz bevor ein Diktat im Jarvis-Feld von selbst endet, sagt Relay Bescheid: Unter dem mitlaufenden Text steht „Pause erkannt. Ich sende in 3 s, sprich einfach weiter.“ mit Countdown, und um den Mikrofon-Knopf pulsiert ein oranger Rand. Sprichst du weiter, läuft die Aufnahme weiter.
+- Im Jarvis-Menü (oben rechts) lässt sich unter „Sprechpause bis zum Senden“ einstellen, wie lange du mitten im Diktat still sein darfst: 3, 5, 8, 12 oder 20 Sekunden.
 
 **Geändert**
+- Diktat im Jarvis-Feld: Die Aufnahme endet erst nach 8 Sekunden Stille statt nach 3. Bisher schnitt Relay lange, frei gesprochene Nachrichten in einer Denkpause ab und schickte sie halb fertig los. Wer fertig ist und nicht warten will, tippt wie bisher auf Senden oder den Stopp-Knopf. Im Gesprächsmodus bleibt es ab der zweiten Runde (nachdem Jarvis geantwortet hat und wieder zuhört) bei 3 Sekunden, ebenso im Sitzungs-Chat, im Vault-Chat, bei Rückfragen und im Sprachmodus.
 - Relay gibt im Jarvis-Chat nur Dateien aus deinem Home heraus, nichts aus versteckten Ordnern und nichts, was nach Schlüsseln oder Zugangsdaten aussieht. Zusätzlich prüft der PC jeden Abruf selbst. Eine Datei, die es am PC nicht gibt, bekommt keine Marke.
 
-Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Bitte einmal testen: Jarvis um ein PDF aus den Dokumenten bitten, die Marke antippen, die Vorschau ansehen und teilen. Damit die Marke erscheint, muss in der Antwort der volle Pfad der Datei stehen. Agenten schreiben das oft von selbst so. Verlässlich wird es erst, wenn Jarvis und der Chief am PC den Hinweis dazu in ihrem Auftrag haben. Das ist PC-Sache und mit dieser Version nicht geändert, der fertige Satz liegt in der Dokumentation bereit. Dateien über 100 MB lädt Relay nicht.
+**Behoben**
+- Eine lange Stille mitten im Diktat konnte die Aufnahme auch unabhängig von der Sprechpause beenden, weil Relay jede Erkennung, die iOS in der Stille von selbst abschloss, als Fehlversuch zählte. Jetzt zählen nur Erkennungen, die sofort scheitern.
+- Im Sitzungs-Chat konnte die App beim Senden ohne Verbindung einfrieren (selten, bisher nur im automatischen Test gesehen). Der Verlauf ist dafür umgebaut. Ob das den Fehler ganz behebt, ist noch nicht bestätigt.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Bitte das Diktat testen: im Jarvis-Feld sprechen, mitten im Satz 6 Sekunden schweigen, weitersprechen. Die Aufnahme muss weiterlaufen und nach etwa 5 Sekunden Stille den Hinweis zeigen. Für die Dokumente: Jarvis um ein PDF aus den Dokumenten bitten, die Marke antippen, die Vorschau ansehen und teilen. Damit die Marke erscheint, muss in der Antwort der volle Pfad der Datei stehen. Agenten schreiben das oft von selbst so. Verlässlich wird es erst, wenn Jarvis und der Chief am PC den Hinweis dazu in ihrem Auftrag haben. Das ist PC-Sache und mit dieser Version nicht geändert, der fertige Satz liegt in der Dokumentation bereit. Dateien über 100 MB lädt Relay nicht.
 
 ## 0.4.15 (2026-11-27)
 
