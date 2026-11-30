@@ -68,14 +68,21 @@ struct ChatView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if before != nil {
-                            Button(loading ? "Lade…" : "Ältere Nachrichten laden") { Task { await loadOlder() } }
-                                .font(.footnote).frame(maxWidth: .infinity).padding(.top, 8)
-                        } else if loadedOnce && !messages.isEmpty {
-                            Text("Anfang des Gesprächs").font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8)
+                    // Nur die Nachrichten liegen im LazyVStack. Alles danach (Postausgang, Arbeitszeile, Karten, die Marke
+                    // „bottom“) steht in einem gewöhnlichen VStack und ist damit immer gebaut. Lag es mit im LazyVStack,
+                    // geriet dessen Vorabladen beim Senden ohne Verbindung gelegentlich in eine Endlosschleife und die
+                    // App fror ein (CI, test04_OutboxWhenOffline; Hauptthread-Abbild vom 30.11.2026: signalPrefetch,
+                    // AllItemsPhaseMutation, Layout, wieder signalPrefetch, alles in einem einzigen Layoutdurchlauf).
+                    VStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: 10) {
+                            if before != nil {
+                                Button(loading ? "Lade…" : "Ältere Nachrichten laden") { Task { await loadOlder() } }
+                                    .font(.footnote).frame(maxWidth: .infinity).padding(.top, 8)
+                            } else if loadedOnce && !messages.isEmpty {
+                                Text("Anfang des Gesprächs").font(.caption2).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8)
+                            }
+                            ForEach(messages) { m in MessageRow(m: m, highlighted: m.id == highlight).id(m.id) }
                         }
-                        ForEach(messages) { m in MessageRow(m: m, highlighted: m.id == highlight).id(m.id) }
                         ForEach(outbox.items(for: key)) { item in
                             OutboxRow(item: item, onEdit: { text in input = text; focused = true })
                         }

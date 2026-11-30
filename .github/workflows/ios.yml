@@ -245,6 +245,12 @@ jobs:
               echo "Hänger ($f), Hauptthread der App:"
               head -2 "$f"
               grep -E -A45 -m1 "Thread_.*(main-thread|DispatchQueue_1:)" "$f" | cut -c1-220 || true
+              # Die ersten 45 Zeilen sind bei einer Layoutschleife nur UIKit und SwiftUI von außen. Was die Schleife
+              # treibt, steht tiefer: die häufigsten kennzeichnenden Frames des ganzen Abbilds (eigener Code, Lazy-Stacks,
+              # UIKit-Ansichten in SwiftUI, Transaktionen), gezählt.
+              echo "Kennzeichnende Frames ($f):"
+              grep -E "Relay\.debug\.dylib|LazyLayout|LazyVStack|LazyHStack|Representable|TextViewAdaptor|GraphMutation|asyncTransaction|signalPrefetch|dispatchActions|ScrollViewProxy|scrollTo" "$f" \
+                | sed -E 's/^[ +!:|]*[0-9]+ //; s/ \[0x[0-9a-f,x.]+\].*//; s/ \+ [0-9,.]+$//' | sort | uniq -c | sort -rn | head -25 | cut -c1-220 || true
             done
             echo "Mock-Aufrufe zu den gescheiterten Tests (wind_down):"
             grep -E '"method": "(wind_down|wind_down_status)"' /tmp/relaymock/rpc-all.jsonl 2>/dev/null | cut -c1-300 | tail -30 || true
