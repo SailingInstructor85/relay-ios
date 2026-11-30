@@ -790,6 +790,12 @@ def rpc_session_tokens(p):
 def rpc_ask(p, rid=None):
     q = str(p.get("text", ""))
     reply = f"Gern. Du hast gefragt: {q}\n\nIm Moment laufen vier Sitzungen: eine arbeitet, eine wartet auf dich. Soll ich etwas starten?"
+    if "bericht" in q.lower():
+        # a document handed over in the chat (JarvisFiles): a markdown link and a path in code marks that exist, one
+        # file that does not exist and one in a hidden folder; the phone shows a chip only for the two that exist
+        reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist der Bericht: [Bericht](~/workspace/webapp/docs/bericht.pdf). "
+                 f"Das Diagramm dazu liegt unter `{W}/docs/diagramm.png`. Nicht mehr da ist `{W}/docs/fehlt.pdf`, "
+                 f"und `~/.ssh/config.txt` bleibt am PC.")
     if p.get("status") and rid:  # the lead has the message (only when asked for: older apps read `delta` from every line)
         out({"type": "rpc_progress", "id": rid, "status": "taken", "handoff": "H-7", "name": "Chief"})
         time.sleep(10 if "langsam" in q else 1.0)  # "langsam": a long answer, the field must stay free meanwhile
