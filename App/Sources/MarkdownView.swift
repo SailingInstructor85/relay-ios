@@ -121,9 +121,19 @@ struct MarkdownText: View {
 struct SelectableBlocks: UIViewRepresentable {
     let blocks: [MdBlock]
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UITextViewDelegate {
         var blocks: [MdBlock] = []
         var size: DynamicTypeSize?
+        /// Wohin ein angetippter Link geht: das `openURL` der Umgebung. So kann der Jarvis-Chat Links auf Dateien am
+        /// PC selbst öffnen; ohne eigenen Empfänger landet der Link wie bisher beim System.
+        var open: OpenURLAction?
+
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            if case .link(let url) = textItem.content, let open {
+                return UIAction { _ in Task { @MainActor in open(url) } }
+            }
+            return defaultAction
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -137,6 +147,7 @@ struct SelectableBlocks: UIViewRepresentable {
         v.textContainerInset = .zero
         v.textContainer.lineFragmentPadding = 0
         v.dataDetectorTypes = []
+        v.delegate = context.coordinator
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         v.setContentHuggingPriority(.required, for: .vertical)
         return v
@@ -144,6 +155,7 @@ struct SelectableBlocks: UIViewRepresentable {
 
     func updateUIView(_ v: UITextView, context: Context) {
         let c = context.coordinator
+        c.open = context.environment.openURL
         let size = context.environment.dynamicTypeSize
         // nur bei neuem Inhalt setzen, sonst ginge eine laufende Markierung verloren
         guard c.blocks != blocks || c.size != size else { return }

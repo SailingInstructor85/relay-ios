@@ -85,6 +85,8 @@ struct JarvisView: View {
     @State private var scrollBox = JarvisScrollBox()
     /// Der Knopf „Ans Ende springen“ ist zu sehen (es wurde hochgescrollt).
     @State private var showJump = false
+    /// Das Dokument aus einer Antwort, das gerade in der Vorschau offen ist.
+    @State private var viewer: RemoteRef?
 
     private static let endID = "jarvisEnd"
     private static let scrollSpace = "jarvisScroll"
@@ -132,6 +134,8 @@ struct JarvisView: View {
                                         }
                                     }
                                 } else { MarkdownText(text: t.a, marking: true).font(RelayFont.reply).lineSpacing(3) }
+                                // Dokumente, die die fertige Antwort nennt: je Datei eine Marke, Antippen öffnet die Vorschau
+                                fileRow(t, recent: i >= turns.count - JarvisFiles.lookupTurns, shown: { follow(proxy) })
                             }.padding(.horizontal).id(t.id)
                         }
                         waitingRows
@@ -151,6 +155,8 @@ struct JarvisView: View {
                     })
                 }
                 .coordinateSpace(name: Self.scrollSpace)
+                // Links in den Antworten: Dateien am PC öffnen die Vorschau, alles andere geht wie bisher ans System
+                .environment(\.openURL, OpenURLAction { url in openLink(url) })
                 // Höhe des sichtbaren Ausschnitts; wird er kleiner (Tastatur, Hinweiszeile), bleibt das Ende im Bild
                 .background(GeometryReader { g in
                     Color.clear.onChange(of: g.size.height, initial: true) { _, h in
@@ -259,6 +265,9 @@ struct JarvisView: View {
         // eine Rückmeldung des Chiefs ist eingetroffen (`jarvis_say`): in den Verlauf und vorlesen
         .onReceive(JarvisInbox.shared.$tick.dropFirst()) { _ in takeSays() }
         .sheet(isPresented: $teaching) { TeachRecognitionView(voice: voice) }
+        .sheet(item: $viewer) { r in
+            FileViewerView(start: r, base: (r.path as NSString).deletingLastPathComponent).environmentObject(model)
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addFiles(urls) }
         }
@@ -351,6 +360,45 @@ struct JarvisView: View {
     private func stopReading() {
         UsageRecorder.shared.record("jarvis", "vorlesen gestoppt", kind: "vorlesen")
         voice.stopSpeaking()
+    }
+
+    // MARK: Dokumente von Jarvis
+
+    /// Die Marken unter einer fertigen Antwort; nichts, solange sie einläuft oder keine Datei nennt.
+    /// `recent`: eine der jüngsten Antworten, nur für sie fragt die App unbekannte Pfade am PC nach.
+    /// `shown`: Marken sind erschienen (der Verlauf folgt ihnen, wenn er am Ende steht).
+    @ViewBuilder private func fileRow(_ t: Turn, recent: Bool, shown: @escaping () -> Void) -> some View {
+        let files = t.done ? JarvisFileRefs.paths(in: t.a) : []
+        if !files.isEmpty {
+            JarvisFileRow(paths: files, lookup: recent, onOpen: { openFile($0) }, onError: { error = $0 }, onShown: shown)
+        }
+    }
+
+    /// Eine Marke unter einer Antwort wurde angetippt. Mit Verbindung fragt die App den PC noch einmal nach der Datei
+    /// (sie kann sich geändert haben); ohne Verbindung öffnet sich, was schon auf dem iPhone liegt.
+    private func openFile(_ ref: RemoteRef) {
+        UsageRecorder.shared.record("jarvis", "dokument geöffnet", kind: "datei")
+        Task {
+            if model.state == .connected, let fresh = try? await FileStore.shared.info(ref.path) {
+                JarvisFileRefs.refresh(fresh)
+                viewer = fresh
+            } else {
+                viewer = ref
+            }
+        }
+    }
+
+    /// Ein Link in einer Antwort wurde angetippt: Eine Datei aus dem Home öffnet die Vorschau, eine andere Datei wird
+    /// nicht herausgegeben (`JarvisFiles.allowed`), Webadressen und andere Ziele gehen ans System.
+    private func openLink(_ url: URL) -> OpenURLAction.Result {
+        guard case .file(let path, _) = LinkTargets.resolve(url.absoluteString) else { return .systemAction }
+        guard JarvisFiles.allowed(path) else { error = JarvisFiles.refused; return .handled }
+        UsageRecorder.shared.record("jarvis", "dokument geöffnet", kind: "link")
+        Task {
+            do { viewer = try await FileStore.shared.info(path) }
+            catch { self.error = error.localizedDescription }
+        }
+        return .handled
     }
 
     // MARK: Dokumente

@@ -552,6 +552,46 @@ final class InfoTests: RelayTestCase {
         shot("entwurf-nach-senden-weg")
     }
 
+    /// Jarvis gibt ein Dokument im Chat mit (Martin, 30.11.2026): Nennt die Antwort eine Datei aus dem Home, steht sie
+    /// als Marke unter der Antwort, ein Tipp öffnet die Vorschau. Was es am PC nicht gibt oder in einem versteckten
+    /// Ordner liegt, bekommt keine Marke. Das Mock-Gateway antwortet so auf eine Frage mit „Bericht“.
+    func test33_JarvisGivesDocument() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        typeInto("jarvisInput", "Schick mir den Bericht")
+        tapID("jarvisSend")
+        XCTAssertTrue(hasSelectableText("Hier ist der Bericht", 20) || has("Hier ist der Bericht", 2), "Antwort mit dem Dokument fehlt")
+        XCTAssertTrue(id("jarvisFile").waitForExistence(timeout: 15), "keine Marke für das Dokument unter der Antwort")
+        XCTAssertTrue(has("Datei bericht.pdf", 5), "Marke für bericht.pdf fehlt")
+        XCTAssertTrue(has("Datei diagramm.png", 5), "Marke für diagramm.png fehlt")
+        XCTAssertTrue(mockReceived("file_info", where: { (($0["path"] as? String) ?? "").hasSuffix("bericht.pdf") }), "file_info für das Dokument fehlt")
+        settle(1.5)
+        shot("jarvis-dokument-marken")
+        XCTAssertFalse(has("Datei fehlt.pdf", 1), "Marke für eine Datei, die es am PC nicht gibt")
+        XCTAssertFalse(has("Datei config.txt", 1), "Marke für eine Datei aus einem versteckten Ordner")
+        XCTAssertFalse(mockReceived("file_info", where: { (($0["path"] as? String) ?? "").contains(".ssh") }, timeout: 1),
+                       "die App fragt nach einer Datei aus einem versteckten Ordner")
+        // Antippen öffnet die Vorschau, die Datei kommt vom PC
+        tap("Datei bericht.pdf", 5)
+        XCTAssertTrue(has("Schließen", 8), "Vorschau des Dokuments nicht geöffnet")
+        XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("bericht.pdf") }), "file_get für das Dokument fehlt")
+        settle(2)
+        shot("jarvis-dokument-vorschau")
+        tap("Schließen", soft: true)
+        settle(1)
+        // der Link im Text der Antwort öffnet dieselbe Vorschau (nur Hinweis: Links in markierbarem Text sind im Test
+        // nicht immer als eigenes Element zu fassen)
+        let link = app.links["Bericht"].firstMatch
+        if link.exists {
+            link.tap()
+            if has("Schließen", 6) { shot("jarvis-dokument-link"); tap("Schließen", soft: true) }
+            else { notes.append("Jarvis: Tipp auf den Link „Bericht“ öffnet keine Vorschau") }
+        } else {
+            notes.append("Jarvis: Link „Bericht“ nicht als Element im Baum")
+        }
+    }
+
     func test12_Settings() {
         launchConnected()
         mainMenu("Einstellungen")
