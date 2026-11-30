@@ -159,6 +159,13 @@ iPhone 16 Pro (iOS 17 oder neuer).
 - **Jarvis-Chat, ans Ende springen (seit 0.4.15):** Der Verlauf bleibt beim Senden, bei einer einlaufenden Antwort und
   beim Diktat am Ende, solange du vorher am Ende warst. Hast du nach oben gescrollt, bleibt er dort stehen, und rechts
   unten erscheint ein runder Knopf mit Pfeil nach unten. Ein Tipp springt ans Ende.
+- **Jarvis gibt Dokumente mit (seit 0.4.16):** Nennt Jarvis oder der Chief in einer Antwort eine Datei vom PC mit
+  vollem Pfad (am besten als Link, zum Beispiel `[Kostenvoranschlag](<~/Dokumente/Auto/kva.pdf>)`), steht sie unter
+  der Antwort als Marke mit Namen und Größe. Antippen öffnet die Vorschau (PDF, Bild, Text), dort lässt sie sich
+  teilen oder in Dateien sichern. Langes Drücken auf die Marke bietet Teilen, Sichern und Pfad kopieren. Es gehen nur
+  Dateien aus dem Home, nichts aus versteckten Ordnern und nichts mit Zugangsdaten, und nur, was der PC bestätigt.
+  Einmal geladen, öffnet sich die Datei auch ohne Verbindung. Schreibweisen, Regeln und der Satz für den Prompt am
+  PC: `docs/jarvis-dokumente.md`.
 - **Entwürfe bleiben (seit 0.4.15):** Getippter oder diktierter Text, der noch nicht gesendet ist, steht nach einem
   Absturz oder nach dem Wegwischen der App wieder im Feld: im Jarvis-Feld, je Sitzung, im Vault-Chat, je Rückfrage
   („Rückfrage jetzt“, „Dein Zug“, „Hinweise“) und unter „Fehler melden“. Während eines Diktats wird auch das bis dahin Erkannte gesichert. Nach
@@ -244,7 +251,8 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
 - `docs/` gehört zum Repo und wird je Version mitgepflegt: `docs/nachtlog.md` (was wann gebaut wurde, Entscheidungen,
   Risiken), `docs/feature-parity.md` (Abgleich mit der Android-App), `docs/rueckfragen.md`, `docs/routinen.md`,
   `docs/pc-tmux.md` (Handy und PC in derselben Sitzung, Wrapper und tmux-Einstellung für den PC), `docs/jarvis-kontext.md`
-  (wann Jarvis ein neues Gespräch beginnt, was im Gateway für den Knopf fehlt), `docs/jarvis-stimme.md` (Supertonic 3
+  (wann Jarvis ein neues Gespräch beginnt, was im Gateway für den Knopf fehlt), `docs/jarvis-dokumente.md` (wie
+  Jarvis eine Datei vom PC im Chat mitgibt, was herausgegeben wird), `docs/jarvis-stimme.md` (Supertonic 3
   als Jarvis' Stimme: Einrichtung am iPhone, was am PC fehlt), `docs/smart-home.md` (Fernseher über den PC schalten,
   Vertrag für das Gateway), `docs/telefonzugriff.md`
   (Agenten greifen über Relay aufs iPhone zu, Stufe 1 seit 0.3.11), `docs/benachrichtigungen-fremder-apps.md` (Konzept:

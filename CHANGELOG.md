@@ -2,6 +2,18 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.16 (2026-11-30)
+
+**Neu**
+- Jarvis kann dir Dokumente direkt im Jarvis-Chat geben. Nennt Jarvis oder der Chief in einer Antwort eine Datei vom PC, zum Beispiel ein PDF oder ein Bild, steht sie unter der Antwort als antippbare Marke mit Namen und Größe. Ein Tipp öffnet die Vorschau in Relay. Von dort lässt sich die Datei teilen (an jede App, AirDrop, Drucken) oder in „Dateien“ sichern. Langes Drücken auf die Marke bietet dasselbe ohne Umweg.
+- Ein Link auf eine Datei im Text der Antwort ist jetzt antippbar und öffnet dieselbe Vorschau.
+- Was einmal geöffnet war, öffnet sich danach auch ohne Verbindung zum PC, zum Beispiel unterwegs im Funkloch.
+
+**Geändert**
+- Relay gibt im Jarvis-Chat nur Dateien aus deinem Home heraus, nichts aus versteckten Ordnern und nichts, was nach Schlüsseln oder Zugangsdaten aussieht. Zusätzlich prüft der PC jeden Abruf selbst. Eine Datei, die es am PC nicht gibt, bekommt keine Marke.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Bitte einmal testen: Jarvis um ein PDF aus den Dokumenten bitten, die Marke antippen, die Vorschau ansehen und teilen. Damit die Marke erscheint, muss in der Antwort der volle Pfad der Datei stehen. Agenten schreiben das oft von selbst so. Verlässlich wird es erst, wenn Jarvis und der Chief am PC den Hinweis dazu in ihrem Auftrag haben. Das ist PC-Sache und mit dieser Version nicht geändert, der fertige Satz liegt in der Dokumentation bereit. Dateien über 100 MB lädt Relay nicht.
+
 ## 0.4.15 (2026-11-27)
 
 **Behoben**
