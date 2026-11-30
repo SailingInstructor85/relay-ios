@@ -11,6 +11,9 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     @Published private(set) var listening = false
     @Published private(set) var speaking = false
     @Published private(set) var partial = ""
+    /// Es ist still, und die Aufnahme endet in so vielen Sekunden von selbst (`DictationPause`); nil = kein Ende in
+    /// Sicht. Nur bei einer Pause, die länger ist als der Hinweis (Jarvis-Feld).
+    @Published private(set) var pauseLeft: Int?
 
     var terms: [String] = []
     var corrections: [(heard: String, meant: String)] = []
@@ -40,6 +43,8 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var segmentText = ""
     private var committed = ""
     private var restarts = 0
+    /// Beginn der laufenden Erkennung: Nur eine, die sofort wieder endet, zählt als gescheitert (`DictationPause.quickEnds`).
+    private var segmentStarted = Date()
     /// UI-Test: kein Mikrofon im Simulator, `listen` „hört“ `JarvisDictation.uiTestPhrase`, bis ein Knopf es beendet.
     private var fake = false
 
@@ -108,17 +113,19 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     // MARK: listening
 
-    /// Pause after the last recognised word that ends the recording (time to think mid-sentence).
-    static let pauseLimit: TimeInterval = 3
+    /// Pause after the last recognised word that ends the recording, unless the caller asks for another one (the Jarvis
+    /// field allows a longer one, `DictationPause.limit`).
+    static let pauseLimit: TimeInterval = DictationPause.short
     /// Ends the recording when nothing at all is recognised this long after the start.
     static let silentStartLimit: TimeInterval = 10
 
-    /// Records until the speaker pauses (`pauseLimit` after the last recognised word), `stopListening()` is called, or
+    /// Records until the speaker pauses (`pause` after the last recognised word), `stopListening()` is called, or
     /// nothing is heard for `silentStartLimit`. No overall cap: when the recogniser ends a segment on its own (its time
     /// limit, an error) a new one starts on the same audio and the text is appended. Returns the recognised text with
     /// the gateway's corrections applied ("" = nothing). A `listen` still open from an earlier call (a second tap before
     /// the first one got going) is ended first with what it has, so no caller waits forever.
-    func listen(locale: String? = nil) async throws -> String {
+    /// With a `pause` longer than `DictationPause.warning`, `pauseLeft` counts down the last seconds before the end.
+    func listen(locale: String? = nil, pause: TimeInterval = DictationPause.short) async throws -> String {
         if listening || finishListening != nil { endListening() }
         stopSpeaking()
         if UITestMode.active { return await fakeListen() }
@@ -165,9 +172,17 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard let self, self.listening else { return }
                 let now = Date()
-                let heardSomething = !self.partial.isEmpty
-                if heardSomething && now.timeIntervalSince(self.lastHeard) > Self.pauseLimit { self.endListening(); return }
-                if !heardSomething && now.timeIntervalSince(self.started) > Self.silentStartLimit { self.endListening(); return }
+                switch DictationPause.state(heard: !self.partial.isEmpty, silent: now.timeIntervalSince(self.lastHeard),
+                                            sinceStart: now.timeIntervalSince(self.started), limit: pause,
+                                            silentStart: Self.silentStartLimit) {
+                case .end:
+                    self.endListening()
+                    return
+                case .ending(let left):
+                    if self.pauseLeft != left { self.pauseLeft = left }
+                case .recording:
+                    if self.pauseLeft != nil { self.pauseLeft = nil }
+                }
             }
         }
         let text = await withCheckedContinuation { c in finishListening = c }
@@ -203,6 +218,7 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         sink.set(req)
         segment += 1
         let id = segment
+        segmentStarted = Date()
         segmentText = ""
         hyps = []; hypConf = []
         task = Self.recognize(recognizer, req) { [weak self] text, alts, conf, final in
@@ -216,19 +232,22 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                 self.partial = Self.join(self.committed, text)
                 self.lastHeard = Date()
                 self.restarts = 0
+                if self.pauseLeft != nil { self.pauseLeft = nil }  // es wird weitergesprochen: Hinweis weg
             }
             if final { self.segmentEnded() }
         }
     }
 
     /// The recogniser ended a segment while the user still speaks or thinks: keep its text, go on with a new one.
-    /// Gives up after a few segments in a row that recognised nothing (a recogniser that fails at once).
+    /// Gives up after a few segments in a row that ended at once (a recogniser that fails right away). A segment that
+    /// ran for a while and then ended without words is no failure: in a long pause iOS ends it on its own, and the
+    /// recording has to go on until the pause limit decides.
     private func segmentEnded() {
         committed = Self.join(committed, bestSegmentText())
         request?.endAudio()
         task?.cancel()
-        restarts += 1
-        if restarts > 3 { endListening(); return }
+        restarts = DictationPause.quickEnds(before: restarts, lasted: Date().timeIntervalSince(segmentStarted))
+        if DictationPause.givesUp(quickEnds: restarts) { endListening(); return }
         startSegment()
     }
 
@@ -247,6 +266,7 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private func endListening() {
         guard listening || finishListening != nil else { return }
         listening = false
+        pauseLeft = nil
         ScreenAwake.shared.recordingEnded(holder)
         watchdog?.cancel(); watchdog = nil
         if fake {

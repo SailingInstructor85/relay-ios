@@ -349,6 +349,8 @@ final class InfoTests: RelayTestCase {
         settle(1)
         let menus = app.navigationBars.buttons
         if menus.count > 1 { menus.element(boundBy: menus.count - 1).tap(); settle(0.8); shot("jarvis-menue") }
+        // seit 0.4.16: die Sprechpause des Diktats ist im Menü einstellbar (weicher Prüfpunkt, das Menü hängt am Knopf oben rechts)
+        expect("Sprechpause bis zum Senden", 2, soft: true)
         tap("Erkennung korrigieren", 2, soft: true)
         settle(1.5)
         shot("jarvis-vokabular")

@@ -62,6 +62,8 @@ struct JarvisView: View {
     @StateObject private var voice = VoiceIO()
     @AppStorage("jarvisSpeak") private var speakAnswers = true
     @AppStorage("jarvisConversation") private var conversation = true
+    /// Sprechpause, nach der ein Diktat im Jarvis-Feld von selbst endet und rausgeht (Sekunden, `DictationPause`).
+    @AppStorage(DictationPause.key) private var pauseSeconds = DictationPause.standard
     @AppStorage(SpeechPrefs.recogKey) private var recog = "auto"
     @FocusState private var inputFocused: Bool
     @State private var teaching = false
@@ -143,8 +145,19 @@ struct JarvisView: View {
                             contextBreak(JarvisContext.nextBreakLabel)
                         }
                         if voice.listening {
-                            HStack { Spacer(); Text(voice.partial.isEmpty ? "Ich höre…" : voice.partial).italic().foregroundStyle(.secondary).padding(10) }
-                                .padding(.horizontal).id("partial")
+                            HStack {
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 4) {
+                                    Text(voice.partial.isEmpty ? "Ich höre…" : voice.partial).italic().foregroundStyle(.secondary)
+                                    // kurz vor dem Ende der Sprechpause: Wer weiterspricht, nimmt weiter auf
+                                    if let left = voice.pauseLeft {
+                                        Label(DictationPause.hint(left), systemImage: "hourglass")
+                                            .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+                                            .accessibilityIdentifier("jarvisPauseHint")
+                                    }
+                                }.padding(10)
+                            }
+                            .padding(.horizontal).id("partial")
                         }
                         // feste Marke am Ende: Dorthin wird gescrollt, nicht zu einer Zeile, die es eben erst gibt
                         Color.clear.frame(height: 1).id(Self.endID)
@@ -173,6 +186,8 @@ struct JarvisView: View {
                 .onChange(of: waiting.count) { _, _ in follow(proxy) }
                 .onChange(of: voice.partial) { _, _ in follow(proxy) }
                 .onChange(of: voice.listening) { _, _ in follow(proxy) }
+                // der Hinweis vor dem Ende der Sprechpause macht die Zeile höher: am Ende bleiben
+                .onChange(of: voice.pauseLeft != nil) { _, _ in follow(proxy) }
             }
             if let e = error { ErrorBanner(text: Binding(get: { e }, set: { error = $0 })).padding(.vertical, 4) }
             if let n = notice {
@@ -219,6 +234,11 @@ struct JarvisView: View {
                 Menu {
                     Toggle(isOn: $speakAnswers) { Label("Antworten vorlesen", systemImage: "speaker.wave.2") }
                     Toggle(isOn: $conversation) { Label("Gesprächsmodus", systemImage: "bubble.left.and.bubble.right") }
+                    // so lange darf mitten im Diktat Stille sein, bevor die Aufnahme endet und der Text rausgeht
+                    Picker(selection: $pauseSeconds) {
+                        ForEach(DictationPause.choices, id: \.self) { s in Text(DictationPause.label(s)).tag(s) }
+                    } label: { Label("Sprechpause bis zum Senden", systemImage: "hourglass") }
+                    .pickerStyle(.menu)
                     Picker(selection: $recog) {
                         Text("Automatisch").tag("auto")
                         Text("Deutsch").tag("de")
@@ -306,8 +326,12 @@ struct JarvisView: View {
             Button { micTapped() } label: {
                 Image(systemName: voice.listening ? "stop.circle.fill" : "mic.circle.fill")
                     .font(.system(size: 64))
-                    .foregroundStyle(voice.listening ? .red : Color.accentColor)
+                    .foregroundStyle(voice.listening ? (voice.pauseLeft != nil ? Color.orange : Color.red) : Color.accentColor)
                     .symbolEffect(.pulse, isActive: voice.listening)
+                    // pulsierender Rand, wenn die Aufnahme gleich von selbst endet
+                    .overlay {
+                        if voice.pauseLeft != nil { PauseRing() }
+                    }
             }
             .disabled(asking && voiceTask == nil)
             .accessibilityLabel(voice.listening ? "Zuhören beenden" : "Sprechen")
@@ -683,7 +707,9 @@ struct JarvisView: View {
                 endedBy = .pause
                 UsageRecorder.shared.record("jarvis", "diktat gestartet", kind: "diktat")
                 SupertonicStore.shared.wake()  // Jarvis' Stimme lädt, während du sprichst
-                do { heard = try await voice.listen() } catch {
+                // die erste Runde bekommt die eingestellte, längere Pause; Folgerunden im Gesprächsmodus bleiben kurz
+                let pause = DictationPause.limit(setting: pauseSeconds, followUp: kind == "follow_up")
+                do { heard = try await voice.listen(pause: pause) } catch {
                     UsageRecorder.shared.record("jarvis", "fehler", kind: "diktat", error: error.localizedDescription)
                     self.error = error.localizedDescription; return
                 }
@@ -693,6 +719,10 @@ struct JarvisView: View {
                 let end = endedBy
                 endedBy = .pause
                 UsageRecorder.shared.content("jarvis", "diktiert", session: nil, kind: "diktat", text: heard)
+                // im Nutzungsprotokoll steht, wodurch die Aufnahme endete und welche Pause galt (Analyse von Abbrüchen)
+                if end == .pause, !heard.isEmpty {
+                    UsageRecorder.shared.record("jarvis", "aufnahme endete nach pause", kind: "diktat", detail: "Pause \(Int(pause)) s")
+                }
                 if end != .pause {
                     // stop button: the words go into the field; send button: typed and heard go out together
                     let o = JarvisDictation.outcome(heard: heard, end: end, typed: input)
@@ -985,5 +1015,20 @@ struct TeachRecognitionView: View {
             try await model.teachVocab(heard: heard, meant: meant, into: voice)
             done = meant; heard = ""; meant = ""
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Pulsierender Rand um den Mikrofon-Knopf: Die Sprechpause läuft ab, gleich endet die Aufnahme (`VoiceIO.pauseLeft`).
+private struct PauseRing: View {
+    @State private var dim = false
+
+    var body: some View {
+        Circle().stroke(Color.orange, lineWidth: 5)
+            .padding(-7)
+            .opacity(dim ? 0.2 : 1)
+            .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: dim)
+            .onAppear { dim = true }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
