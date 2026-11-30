@@ -648,9 +648,20 @@ final class InfoTests: RelayTestCase {
     func test16_JarvisAgentSettings() {
         launchConnected()
         mainMenu("Einstellungen")
-        for _ in 0..<10 { if has("Jarvis-Agent", 0.4) { break }; app.swipeUp() }
+        // Der Abschnitt fragt `get_config` erst ab, wenn eine seiner Zeilen gebaut ist (List baut nur, was im Bild
+        // ist). Die Überschrift allein am unteren Bildrand genügt dafür nicht, und wie hoch die Abschnitte darüber
+        // sind, hängt an Daten mit Uhrzeit (Nutzung, Prognose). Deshalb weiterscrollen, bis der feste Hinweistext
+        // des Abschnitts im Baum steht oder die Abfrage beim Mock angekommen ist.
+        var header = false, content = false
+        for _ in 0..<14 {
+            header = header || has("Jarvis-Agent", 0.4)
+            if has("Der Agent, der Jarvis antwortet", 0.4) { content = true; break }
+            if mockReceived("get_config", timeout: 0.1) { break }
+            if header { app.swipeUp(velocity: .slow) } else { app.swipeUp() }
+        }
         shot("jarvis-agent")
-        XCTAssertTrue(mockReceived("get_config", timeout: 15))
+        XCTAssertTrue(mockReceived("get_config", timeout: 15),
+                      "Kein get_config beim Mock. Überschrift „Jarvis-Agent“ gesehen: \(header), Hinweistext des Abschnitts gesehen: \(content), Einstellungen offen: \(app.navigationBars["Einstellungen"].exists), „Nur verbunden einstellbar“: \(has("Nur verbunden einstellbar", 0.5)), „Lade“: \(has("Lade ...", 0.5))")
     }
 
     func test17_ChatSettings() {
