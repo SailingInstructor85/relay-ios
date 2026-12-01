@@ -175,6 +175,11 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(st.line(timeZone: berlin), "Signatur gültig bis Di, 08.12., noch 7 Tage (laut Bestätigung)")
     }
 
+    func testUpdateHintNamesPullToRefresh() {
+        XCTAssertTrue(AppUpdate.hint.hasPrefix("Aktualisieren geht nur im WLAN mit LocalDevVPN."))
+        XCTAssertTrue(AppUpdate.hint.contains("nach unten"))
+    }
+
     func testReminderTextsCarryTheSource() {
         let exp = date("2026-12-02T22:18:00Z")
         let inst = SigningReminders.plan(expiry: exp, now: exp.addingTimeInterval(-6 * 86400), timeZone: berlin)

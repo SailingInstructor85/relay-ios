@@ -252,6 +252,9 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
    „My Apps“ ein neueres Datum, tippst du im Hinweis oder in den Einstellungen auf „In SideStore erneuert“. Dann
    rechnet Relay mit sieben Tagen ab diesem Moment („laut Bestätigung“), Hinweis und Mitteilungen richten sich danach.
    Jedes Update aus SideStore bringt wieder ein frisches Datum im Bundle.
+   **Updates erscheinen in SideStore erst nach dem Herunterziehen:** SideStore lädt die Quelle nur, wenn man unter
+   „My Apps“ nach unten zieht, „News“ öffnet oder iOS den Hintergrundabruf erlaubt. „Refresh All“ (auch im
+   nächtlichen Kurzbefehl) erneuert nur die Signatur und installiert nie eine neue Version.
 
 ## Versionshinweise und Dokumentation
 

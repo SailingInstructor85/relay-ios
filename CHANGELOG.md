@@ -9,6 +9,7 @@ Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Ve
 
 **Geändert**
 - Hinweis, Mitteilungen und Einstellungen sagen jetzt, woher das Datum stammt: „laut Installation“ mit dem Satz, dass das echte Datum in SideStore unter „My Apps“ steht.
+- Der Hinweis zu einem Update unter „Mehr“ sagt jetzt, was zu tun ist, wenn SideStore „No Updates Available“ zeigt: unter „My Apps“ einmal nach unten ziehen. SideStore sieht neue Versionen erst danach, die nächtliche Erneuerung lädt sie nicht.
 - Neuer Knopf „In SideStore erneuert“ im Hinweis und in den Einstellungen. Zeigt SideStore ein neueres Datum, tippst du darauf. Relay rechnet dann mit sieben Tagen ab jetzt, der Hinweis verschwindet und die Mitteilungen werden neu geplant. Nach einem Update gilt wieder das Datum der App, sobald es später liegt.
 
 ## 0.4.16 (2026-11-30)

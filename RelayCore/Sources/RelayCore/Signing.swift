@@ -178,7 +178,11 @@ public enum AppUpdate {
     /// SideStore registriert das Schema `sidestore` (Info.plist, Zweig develop, gelesen am 26.11.2026).
     public static let storeURL = "sidestore://"
     public static let storeLabel = "SideStore öffnen"
-    public static let hint = "Aktualisieren geht nur im WLAN mit LocalDevVPN."
+    /// SideStore lädt seine Quellen nur beim Herunterziehen in „My Apps“, beim Öffnen von „News“ oder im
+    /// iOS-Hintergrundabruf, nicht bei „Refresh All“ aus dem Kurzbefehl (SideStore develop 4f3d18d:
+    /// `MyAppsViewController.checkForUpdates`, `NewsViewController.updateSources`, `AppDelegate.performBackgroundFetch`).
+    /// Ohne das zeigt SideStore „No Updates Available“, obwohl die Quelle neuer ist (01.12.2026).
+    public static let hint = "Aktualisieren geht nur im WLAN mit LocalDevVPN. Zeigt SideStore „No Updates Available“, zieh unter „My Apps“ einmal nach unten."
     public static let storeFailed = "SideStore ließ sich von hier nicht öffnen. Öffne es bitte von Hand."
     /// Höchstens so oft wird die Quelle geladen.
     public static let checkEvery: TimeInterval = 6 * 3600
