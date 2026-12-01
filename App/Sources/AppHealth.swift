@@ -191,12 +191,14 @@ struct AppHealthSection: View {
             Section {
                 if let st = health.status() {
                     Text(st.line()).accessibilityIdentifier("signLine")
-                    Text(st.sourceNote).font(.caption).foregroundStyle(.secondary)
-                    Button(SigningExpiry.confirmLabel) { health.confirmRenewed() }.accessibilityIdentifier("settingsSignConfirmed")
-                    Text(SigningExpiry.confirmHint).font(.caption).foregroundStyle(.secondary)
                 }
                 if let v = health.update {
                     Text(AppUpdate.title(v)).accessibilityIdentifier("updateLine")
+                }
+                if let st = health.status() {
+                    Text(st.sourceNote).font(.caption).foregroundStyle(.secondary)
+                    Button(SigningExpiry.confirmLabel) { health.confirmRenewed() }.accessibilityIdentifier("settingsSignConfirmed")
+                    Text(SigningExpiry.confirmHint).font(.caption).foregroundStyle(.secondary)
                 }
                 Button { health.openStore() } label: { Label(AppUpdate.storeLabel, systemImage: "arrow.up.forward.app") }
                     .accessibilityIdentifier("settingsStore")
