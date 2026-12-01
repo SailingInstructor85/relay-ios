@@ -77,7 +77,7 @@ final class SigningTests: XCTestCase {
     func testLineSixDays() {
         // 02.12.2026 22:18 UTC ist in Berlin 23:18 am Mittwoch
         let st = SigningStatus(expiry: date("2026-12-02T22:18:00Z"), now: date("2026-11-26T19:30:00Z"))
-        XCTAssertEqual(st.line(timeZone: berlin), "Signatur gültig bis Mi, 02.12., noch 6 Tage")
+        XCTAssertEqual(st.line(timeZone: berlin), "Signatur gültig bis Mi, 02.12., noch 6 Tage (laut Installation)")
         XCTAssertFalse(st.warn)
         XCTAssertFalse(st.expired)
     }
@@ -113,22 +113,74 @@ final class SigningTests: XCTestCase {
 
     func testBannerAndExpiredTexts() {
         let exp = date("2026-12-02T22:18:00Z")
-        let soon = SigningStatus(expiry: exp, now: exp.addingTimeInterval(-2 * 86400 - 100))
+        // Bestätigtes Datum: sichere Aussage
+        let soon = SigningStatus(expiry: exp, now: exp.addingTimeInterval(-2 * 86400 - 100), source: .confirmed)
         XCTAssertEqual(soon.bannerTitle(timeZone: berlin), "Die Signatur von Relay läuft in 2 Tagen ab (Mi, 02.12., 23:18 Uhr).")
-        XCTAssertEqual(SigningStatus(expiry: exp, now: exp.addingTimeInterval(-86400 - 5)).bannerTitle(timeZone: berlin),
+        XCTAssertEqual(SigningStatus(expiry: exp, now: exp.addingTimeInterval(-86400 - 5), source: .confirmed).bannerTitle(timeZone: berlin),
                        "Die Signatur von Relay läuft in 1 Tag ab (Mi, 02.12., 23:18 Uhr).")
-        XCTAssertEqual(SigningStatus(expiry: exp, now: exp.addingTimeInterval(-5 * 3600 - 5)).bannerTitle(timeZone: berlin),
+        XCTAssertEqual(SigningStatus(expiry: exp, now: exp.addingTimeInterval(-5 * 3600 - 5), source: .confirmed).bannerTitle(timeZone: berlin),
                        "Die Signatur von Relay läuft in 5 Stunden ab (Mi, 02.12., 23:18 Uhr).")
-        let over = SigningStatus(expiry: exp, now: exp.addingTimeInterval(3600))
+        let over = SigningStatus(expiry: exp, now: exp.addingTimeInterval(3600), source: .confirmed)
         XCTAssertTrue(over.expired)
-        XCTAssertEqual(over.line(timeZone: berlin), "Signatur abgelaufen seit Mi, 02.12., 23:18 Uhr")
+        XCTAssertEqual(over.line(timeZone: berlin), "Signatur laut Bestätigung abgelaufen seit Mi, 02.12., 23:18 Uhr")
         XCTAssertEqual(over.bannerTitle(timeZone: berlin), "Die Signatur von Relay ist abgelaufen (Mi, 02.12., 23:18 Uhr).")
         XCTAssertTrue(SigningStatus.wifiHint.contains("WLAN"))
     }
 
     func testUsageDetail() {
         let st = SigningStatus(expiry: date("2026-12-02T22:18:00Z"), now: date("2026-11-26T19:30:00Z"))
-        XCTAssertEqual(st.usageDetail, "signatur_bis=2026-12-02T22:18:00Z")
+        XCTAssertEqual(st.usageDetail, "signatur_bis=2026-12-02T22:18:00Z quelle=installation")
+        let c = SigningStatus(expiry: date("2026-12-02T22:18:00Z"), now: date("2026-11-26T19:30:00Z"), source: .confirmed)
+        XCTAssertEqual(c.usageDetail, "signatur_bis=2026-12-02T22:18:00Z quelle=bestaetigt")
+    }
+
+    // MARK: Herkunft des Datums (2026-12-01: SideStore erneuert nur die Profile auf dem Gerät, nicht das Bundle)
+
+    /// Der Fall vom 01.12.2026: Bundle sagt Fr 04.12. 21:36, SideStore hat am 01.12. erneuert.
+    func testInstallDateIsNotPresentedAsCertain() {
+        let exp = date("2026-12-04T20:36:00Z")
+        let st = SigningStatus(expiry: exp, now: date("2026-12-01T20:41:00Z"))
+        XCTAssertEqual(st.source, .install)
+        XCTAssertTrue(st.warn)
+        XCTAssertEqual(st.bannerTitle(timeZone: berlin),
+                       "Laut Installation läuft die Signatur von Relay in 2 Tagen ab (Fr, 04.12., 21:36 Uhr). Hat SideStore sie inzwischen erneuert, gilt das Datum dort unter „My Apps“.")
+        XCTAssertTrue(st.sourceNote.contains("My Apps"))
+        let over = SigningStatus(expiry: exp, now: exp.addingTimeInterval(60))
+        XCTAssertEqual(over.line(timeZone: berlin), "Signatur laut Installation abgelaufen seit Fr, 04.12., 21:36 Uhr")
+        XCTAssertTrue(over.bannerTitle(timeZone: berlin).hasPrefix("Laut Installation wäre die Signatur von Relay abgelaufen"))
+    }
+
+    func testEffectiveTakesTheLaterDate() {
+        let install = date("2026-12-04T20:36:00Z")
+        let confirmed = SigningExpiry.confirmedExpiry(at: date("2026-12-01T20:41:00Z"))
+        XCTAssertEqual(confirmed, date("2026-12-08T20:41:00Z"))
+        let e = SigningExpiry.effective(install: install, confirmed: confirmed)
+        XCTAssertEqual(e?.date, confirmed)
+        XCTAssertEqual(e?.source, .confirmed)
+        // Nach einem Update ist das Bundle wieder neuer als eine alte Bestätigung
+        let newer = date("2026-12-10T08:00:00Z")
+        XCTAssertEqual(SigningExpiry.effective(install: newer, confirmed: confirmed)?.source, .install)
+        XCTAssertEqual(SigningExpiry.effective(install: newer, confirmed: confirmed)?.date, newer)
+        XCTAssertEqual(SigningExpiry.effective(install: confirmed, confirmed: confirmed)?.source, .install)
+        XCTAssertEqual(SigningExpiry.effective(install: nil, confirmed: confirmed)?.source, .confirmed)
+        XCTAssertEqual(SigningExpiry.effective(install: install, confirmed: nil)?.source, .install)
+        XCTAssertNil(SigningExpiry.effective(install: nil, confirmed: nil))
+    }
+
+    func testConfirmationEndsTheWarning() {
+        let now = date("2026-12-01T20:41:00Z")
+        let e = SigningExpiry.effective(install: date("2026-12-04T20:36:00Z"), confirmed: SigningExpiry.confirmedExpiry(at: now))!
+        let st = SigningStatus(expiry: e.date, now: now, source: e.source)
+        XCTAssertFalse(st.warn)
+        XCTAssertEqual(st.line(timeZone: berlin), "Signatur gültig bis Di, 08.12., noch 7 Tage (laut Bestätigung)")
+    }
+
+    func testReminderTextsCarryTheSource() {
+        let exp = date("2026-12-02T22:18:00Z")
+        let inst = SigningReminders.plan(expiry: exp, now: exp.addingTimeInterval(-6 * 86400), timeZone: berlin)
+        XCTAssertTrue(inst.allSatisfy { $0.body.hasPrefix("Laut Installation") })
+        let conf = SigningReminders.plan(expiry: exp, now: exp.addingTimeInterval(-6 * 86400), source: .confirmed, timeZone: berlin)
+        XCTAssertTrue(conf.allSatisfy { $0.body.hasPrefix("Die Signatur von Relay läuft") })
     }
 
     // MARK: Mitteilungen

@@ -2,6 +2,15 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.17 (2026-12-01)
+
+**Behoben**
+- Relay warnte, die Signatur laufe bald ab, obwohl SideStore sie in der Nacht schon erneuert hatte. Grund: SideStore tauscht beim Erneuern nur das Profil auf dem iPhone aus, nicht die App. Relay sah deshalb weiter das Datum der letzten Installation und kann das neue Datum von sich aus nicht lesen.
+
+**Geändert**
+- Hinweis, Mitteilungen und Einstellungen sagen jetzt, woher das Datum stammt: „laut Installation“ mit dem Satz, dass das echte Datum in SideStore unter „My Apps“ steht.
+- Neuer Knopf „In SideStore erneuert“ im Hinweis und in den Einstellungen. Zeigt SideStore ein neueres Datum, tippst du darauf. Relay rechnet dann mit sieben Tagen ab jetzt, der Hinweis verschwindet und die Mitteilungen werden neu geplant. Nach einem Update gilt wieder das Datum der App, sobald es später liegt.
+
 ## 0.4.16 (2026-11-30)
 
 **Neu**

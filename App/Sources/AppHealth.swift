@@ -4,6 +4,9 @@ import RelayCore
 
 /// Signatur und Update (2026-11-26): wann die eigene Signatur abläuft und ob in der SideStore-Quelle eine neuere
 /// Version liegt. Das Ablaufdatum steht in `embedded.mobileprovision` im App-Bundle (RelayCore `Provisioning`).
+/// SideStore erneuert nur die Profile auf dem Gerät, nicht das Bundle (RelayCore `SigningExpiry`). Das Bundle-Datum
+/// ist daher nur der Stand der letzten Installation; mit „In SideStore erneuert“ bestätigt Martin eine Erneuerung,
+/// dann gilt Bestätigung plus sieben Tage, solange das später liegt.
 /// Fehlt die Datei (Simulator, CI), bleibt alles leer und die App zeigt nichts.
 /// Ab drei Tagen Rest steht ein Hinweis oben in der App, dazu lokale Mitteilungen 72, 48 und 24 Stunden vor Ablauf
 /// (bei jedem Start und jedem Öffnen neu geplant). Das Datum geht einmal je Start ins Nutzungsprotokoll, damit der PC
@@ -13,9 +16,16 @@ final class AppHealth: ObservableObject {
     static let shared = AppHealth()
     private static let lastCheckKey = "updateLastCheck"
     private static let latestKey = "updateLatest"
+    private static let confirmedKey = "signConfirmedUntil"
 
-    /// Ablauf der Signatur, nil ohne Profil im Bundle.
-    @Published private(set) var expiry: Date?
+    /// Ablauf laut Bundle (letzte Installation), nil ohne Profil.
+    @Published private(set) var installExpiry: Date?
+    /// Ablauf laut Bestätigung „In SideStore erneuert“.
+    @Published private(set) var confirmedExpiry: Date?
+
+    /// Wirksames Ablaufdatum mit Herkunft.
+    var effective: (date: Date, source: SigningSource)? { SigningExpiry.effective(install: installExpiry, confirmed: confirmedExpiry) }
+    var expiry: Date? { effective?.date }
     /// Neuere Version aus der Quelle, nil wenn die App aktuell ist oder noch nichts bekannt ist.
     @Published private(set) var update: String?
     /// Meldung, wenn sich SideStore nicht öffnen ließ.
@@ -28,7 +38,16 @@ final class AppHealth: ObservableObject {
 
     static var ownVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
 
-    func status(now: Date = Date()) -> SigningStatus? { expiry.map { SigningStatus(expiry: $0, now: now) } }
+    func status(now: Date = Date()) -> SigningStatus? { effective.map { SigningStatus(expiry: $0.date, now: now, source: $0.source) } }
+
+    /// Martin bestätigt, dass SideStore Relay eben erneuert hat.
+    func confirmRenewed() {
+        let until = SigningExpiry.confirmedExpiry(at: Date())
+        confirmedExpiry = until
+        UserDefaults.standard.set(until.timeIntervalSince1970, forKey: Self.confirmedKey)
+        UsageRecorder.shared.record("app", "signatur bestätigt", detail: status()?.usageDetail)
+        scheduleReminders()
+    }
 
     /// Etwas zu zeigen: Ablaufdatum bekannt oder Update da.
     var hasInfo: Bool { expiry != nil || update != nil }
@@ -37,7 +56,10 @@ final class AppHealth: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        expiry = Self.readExpiry()
+        installExpiry = Self.readExpiry()
+        if !UITestMode.active, let t = UserDefaults.standard.object(forKey: Self.confirmedKey) as? Double {
+            confirmedExpiry = Date(timeIntervalSince1970: t)
+        }
         if let st = status() {
             UsageRecorder.shared.record("app", "signatur", detail: st.usageDetail)
         } else if !UITestMode.active {
@@ -74,9 +96,9 @@ final class AppHealth: ObservableObject {
         guard !UITestMode.active else { return }
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: SigningReminders.ids)
-        guard let expiry else { return }
+        guard let eff = effective else { return }
         let now = Date()
-        for item in SigningReminders.plan(expiry: expiry, now: now) {
+        for item in SigningReminders.plan(expiry: eff.date, now: now, source: eff.source) {
             let c = UNMutableNotificationContent()
             c.title = SigningReminders.title
             c.body = item.body
@@ -148,6 +170,8 @@ struct SigningBanner: View {
             HStack {
                 Button(AppUpdate.storeLabel) { health.openStore() }.font(.footnote.weight(.semibold))
                     .accessibilityIdentifier("signBannerStore")
+                Button(SigningExpiry.confirmLabel) { health.confirmRenewed() }.font(.footnote.weight(.semibold))
+                    .accessibilityIdentifier("signBannerConfirmed")
                 if let note = health.storeNote { Text(note).font(.caption).foregroundStyle(.secondary) }
             }
         }
@@ -167,6 +191,9 @@ struct AppHealthSection: View {
             Section {
                 if let st = health.status() {
                     Text(st.line()).accessibilityIdentifier("signLine")
+                    Text(st.sourceNote).font(.caption).foregroundStyle(.secondary)
+                    Button(SigningExpiry.confirmLabel) { health.confirmRenewed() }.accessibilityIdentifier("settingsSignConfirmed")
+                    Text(SigningExpiry.confirmHint).font(.caption).foregroundStyle(.secondary)
                 }
                 if let v = health.update {
                     Text(AppUpdate.title(v)).accessibilityIdentifier("updateLine")
@@ -177,7 +204,7 @@ struct AppHealthSection: View {
             } header: {
                 Text("App und Signatur")
             } footer: {
-                Text("Mit kostenloser Apple-ID gilt die Signatur sieben Tage, danach startet Relay nicht mehr. Erneuern und Aktualisieren gehen in SideStore nur, wenn das iPhone in einem WLAN ist (irgendeines, nicht nur das Heimnetz) und LocalDevVPN läuft. Über Mobilfunk geht es nicht. Relay erinnert dich 72, 48 und 24 Stunden vor Ablauf.")
+                Text("Mit kostenloser Apple-ID gilt die Signatur sieben Tage, danach startet Relay nicht mehr. Erneuern und Aktualisieren gehen in SideStore nur, wenn das iPhone in einem WLAN ist (irgendeines, nicht nur das Heimnetz) und LocalDevVPN läuft. Über Mobilfunk geht es nicht. Relay erinnert dich 72, 48 und 24 Stunden vor Ablauf. Eine Erneuerung in SideStore sieht Relay nicht von selbst, deshalb gibt es den Knopf „In SideStore erneuert“.")
             }
         }
     }

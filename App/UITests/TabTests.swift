@@ -270,4 +270,26 @@ final class TabTests: RelayTestCase {
         XCTAssertFalse(id("updateLine").exists, "Update-Zeile in den Einstellungen ohne neuere Version")
         shot("einstellungen-signatur-6-tage")
     }
+
+    /// Die nächtliche Erneuerung in SideStore ändert das Datum im Bundle nicht (2026-12-01). Der Hinweis sagt deshalb
+    /// „Laut Installation“, und „In SideStore erneuert“ setzt sieben Tage ab jetzt: Hinweis weg, Zeile „laut Bestätigung“.
+    func test14_SignaturErneuertBestaetigen() {
+        launchConnected(extraEnv: ["RELAY_UI_SIGN_DAYS": "2.5"])
+        let banner = id("signBanner")
+        XCTAssertTrue(banner.waitForExistence(timeout: 5), "Hinweis zur Signatur fehlt bei 2,5 Tagen Rest")
+        XCTAssertTrue(banner.label.hasPrefix("Laut Installation"), "Hinweis nennt die Herkunft nicht: \(banner.label)")
+        XCTAssertTrue(id("signBannerConfirmed").exists, "Knopf „In SideStore erneuert“ fehlt im Hinweis")
+        tapID("signBannerConfirmed")
+        settle(1)
+        XCTAssertFalse(id("signBanner").exists, "Hinweis bleibt nach der Bestätigung stehen")
+        showTab(Self.tabMore)
+        expect("Einstellungen", 4)
+        mainMenu("Einstellungen")
+        settle(1)
+        XCTAssertTrue(reveal("Signatur gültig bis"), "Ablaufdatum fehlt in den Einstellungen")
+        let line = id("signLine").label
+        XCTAssertTrue(line.contains("laut Bestätigung"), "Zeile: \(line)")
+        XCTAssertTrue(line.contains("noch 6 Tage") || line.contains("noch 7 Tage"), "Zeile: \(line)")
+        shot("einstellungen-signatur-bestaetigt")
+    }
 }

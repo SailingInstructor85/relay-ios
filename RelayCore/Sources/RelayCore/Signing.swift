@@ -23,6 +23,40 @@ public enum Provisioning {
     }
 }
 
+/// Woher das Ablaufdatum stammt (2026-12-01).
+///
+/// SideStore ersetzt beim Erneuern („Refresh“) nicht die App, sondern installiert nur neue Provisioning-Profile auf
+/// dem Gerät (SideStore `RefreshAppOperation.swift`, `installProvisioningProfiles`, Stand develop 4f3d18d). Das
+/// `embedded.mobileprovision` im Bundle zeigt deshalb nur den Ablauf zur letzten Installation oder zum letzten
+/// Update. Die neuen Profile auf dem Gerät kann eine App ohne Berechtigung nicht lesen. Relay nimmt daher das spätere
+/// von zwei Daten: Bundle oder eine Bestätigung „In SideStore erneuert“ (dann gilt Bestätigung plus sieben Tage).
+public enum SigningSource: Equatable, Sendable {
+    /// Datum aus dem Bundle, Stand der letzten Installation.
+    case install
+    /// Von Hand bestätigte Erneuerung in SideStore.
+    case confirmed
+}
+
+public enum SigningExpiry {
+    /// So lange gilt eine Signatur mit kostenloser Apple-ID.
+    public static let validity: TimeInterval = 7 * 86400
+    public static let confirmLabel = "In SideStore erneuert"
+    public static let confirmHint = "Erst tippen, wenn SideStore unter „My Apps“ bei Relay wieder „Expires in 7 days“ oder ähnlich zeigt."
+
+    /// Ablauf nach einer Bestätigung zum Zeitpunkt `at`.
+    public static func confirmedExpiry(at: Date) -> Date { at.addingTimeInterval(validity) }
+
+    /// Das spätere der beiden Daten, mit Herkunft. Eine Bestätigung zählt nur, wenn sie später liegt als das Bundle.
+    public static func effective(install: Date?, confirmed: Date?) -> (date: Date, source: SigningSource)? {
+        switch (install, confirmed) {
+        case let (i?, c?): return c > i ? (c, .confirmed) : (i, .install)
+        case let (i?, nil): return (i, .install)
+        case let (nil, c?): return (c, .confirmed)
+        default: return nil
+        }
+    }
+}
+
 /// Stand der Signatur zu einem Zeitpunkt, mit den Texten für Einstellungen, Hinweis und Mitteilungen.
 public struct SigningStatus: Equatable, Sendable {
     /// Ab so vielen Tagen Rest steht der Hinweis oben in der App.
@@ -31,8 +65,19 @@ public struct SigningStatus: Equatable, Sendable {
 
     public let expiry: Date
     public let now: Date
+    public let source: SigningSource
 
-    public init(expiry: Date, now: Date) { self.expiry = expiry; self.now = now }
+    public init(expiry: Date, now: Date, source: SigningSource = .install) {
+        self.expiry = expiry; self.now = now; self.source = source
+    }
+
+    /// Nachsatz zur Herkunft des Datums.
+    public var sourceNote: String {
+        switch source {
+        case .install: return "Stand der letzten Installation. Eine Erneuerung in SideStore sieht Relay nicht, das echte Datum steht in SideStore unter „My Apps“."
+        case .confirmed: return "Stand deiner Bestätigung „In SideStore erneuert“."
+        }
+    }
 
     public var remaining: TimeInterval { expiry.timeIntervalSince(now) }
     public var expired: Bool { remaining <= 0 }
@@ -80,19 +125,27 @@ public struct SigningStatus: Equatable, Sendable {
 
     /// Zeile für Einstellungen und „Mehr“: „Signatur gültig bis Mi, 02.12., noch 6 Tage“.
     public func line(timeZone: TimeZone = .current) -> String {
-        if expired { return "Signatur abgelaufen seit \(dayText(timeZone: timeZone)), \(timeText(timeZone: timeZone))" }
-        return "Signatur gültig bis \(dayText(timeZone: timeZone)), noch \(remainingText)"
+        if expired { return "Signatur laut \(source == .install ? "Installation" : "Bestätigung") abgelaufen seit \(dayText(timeZone: timeZone)), \(timeText(timeZone: timeZone))" }
+        let tail = source == .install ? " (laut Installation)" : " (laut Bestätigung)"
+        return "Signatur gültig bis \(dayText(timeZone: timeZone)), noch \(remainingText)" + tail
     }
 
     /// Erster Satz des Hinweises oben in der App (ab `warnDays` Tagen Rest).
     public func bannerTitle(timeZone: TimeZone = .current) -> String {
         let when = "\(dayText(timeZone: timeZone)), \(timeText(timeZone: timeZone))"
+        // Nur bei bestätigtem Datum ist die Aussage sicher. Sonst sagt der Satz, worauf er sich stützt.
+        if source == .install {
+            if expired { return "Laut Installation wäre die Signatur von Relay abgelaufen (\(when)). Prüf in SideStore unter „My Apps“, ob sie erneuert ist." }
+            return "Laut Installation läuft die Signatur von Relay in \(remainingDative) ab (\(when)). Hat SideStore sie inzwischen erneuert, gilt das Datum dort unter „My Apps“."
+        }
         if expired { return "Die Signatur von Relay ist abgelaufen (\(when))." }
         return "Die Signatur von Relay läuft in \(remainingDative) ab (\(when))."
     }
 
     /// So steht das Ablaufdatum im Nutzungsprotokoll (Feld `detail`), damit der PC warnen kann.
-    public var usageDetail: String { "signatur_bis=" + ISO8601DateFormatter().string(from: expiry) }
+    public var usageDetail: String {
+        "signatur_bis=" + ISO8601DateFormatter().string(from: expiry) + (source == .install ? " quelle=installation" : " quelle=bestaetigt")
+    }
 }
 
 /// Lokale Mitteilungen 72, 48 und 24 Stunden vor Ablauf. Geplant wird nur, was noch in der Zukunft liegt.
@@ -109,11 +162,11 @@ public enum SigningReminders {
     public static func id(_ hours: Int) -> String { "sign-\(hours)" }
     public static var ids: [String] { hours.map(id) }
 
-    public static func plan(expiry: Date, now: Date, timeZone: TimeZone = .current) -> [Item] {
+    public static func plan(expiry: Date, now: Date, source: SigningSource = .install, timeZone: TimeZone = .current) -> [Item] {
         hours.compactMap { h in
             let fire = expiry.addingTimeInterval(-Double(h) * 3600)
             guard fire > now else { return nil }
-            let st = SigningStatus(expiry: expiry, now: fire)
+            let st = SigningStatus(expiry: expiry, now: fire, source: source)
             return Item(id: id(h), fire: fire, body: st.bannerTitle(timeZone: timeZone) + " " + SigningStatus.wifiHint)
         }
     }

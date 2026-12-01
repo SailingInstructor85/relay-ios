@@ -243,7 +243,15 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
    steht ein Hinweis oben in der App, dazu kommen Mitteilungen 72, 48 und 24 Stunden vor Ablauf. Liegt in der Quelle
    aus Punkt 4 eine neuere Version, steht oben in „Mehr“ die Zeile „Update x.y.z verfügbar“ mit „SideStore öffnen“.
    Relay prüft das beim Öffnen, höchstens alle sechs Stunden. Das Ablaufdatum geht außerdem mit dem Nutzungsprotokoll
-   an den PC (Ereignis `app`/`signatur`, im Feld `detail` steht `signatur_bis=<Zeitpunkt in UTC>`).
+   an den PC (Ereignis `app`/`signatur`, im Feld `detail` steht `signatur_bis=<Zeitpunkt in UTC>` und
+   `quelle=installation` oder `quelle=bestaetigt`).
+   **Grenze (seit 0.4.17):** Beim Erneuern ersetzt SideStore nicht die App, sondern installiert nur neue
+   Provisioning-Profile auf dem iPhone (SideStore `RefreshAppOperation.swift`, `installProvisioningProfiles`).
+   Das Datum im App-Bundle bleibt deshalb auf dem Stand der letzten Installation oder des letzten Updates, und
+   die neuen Profile kann Relay nicht lesen. Relay schreibt deshalb „laut Installation“ dazu. Zeigt SideStore unter
+   „My Apps“ ein neueres Datum, tippst du im Hinweis oder in den Einstellungen auf „In SideStore erneuert“. Dann
+   rechnet Relay mit sieben Tagen ab diesem Moment („laut Bestätigung“), Hinweis und Mitteilungen richten sich danach.
+   Jedes Update aus SideStore bringt wieder ein frisches Datum im Bundle.
 
 ## Versionshinweise und Dokumentation
 

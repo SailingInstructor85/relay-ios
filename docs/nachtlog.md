@@ -1247,3 +1247,13 @@ Offen:
 - Ergebnis der dritten CI-Runde des Vorlaufs ansehen, falls dieser Lauf rot wird.
 
 Version: bleibt 0.4.16 (letzter Tag v0.4.15, 0.4.16 wurde nie veröffentlicht). Nicht gepusht, kein Tag. Das übernimmt das Skript.
+
+## 0.4.17 (2026-12-01, Sitzung A-261201-4, kein Nachtbau)
+
+Anlass: Martin, 01.12.2026: Relay warnte „läuft in 2 Tagen ab (Fr, 04.12., 21:36 Uhr)“, SideStore zeigte zur selben Zeit „Expires in 6 DAYS“.
+
+Ursache: SideStore ersetzt beim Erneuern nicht das Bundle, sondern installiert nur die neuen Provisioning-Profile auf dem Gerät (`SideStore/Core/Operations/PipelineOperations/RefreshAppOperation.swift`, Schleife `installProvisioningProfiles(p.value.data)`, danach nur `installedApp.update(provisioningProfile:)` in der eigenen Datenbank; Zweig develop, Stand 4f3d18d). `embedded.mobileprovision` im Bundle, aus dem `AppHealth` liest, bleibt auf dem Stand der letzten Installation. Die installierten Profile sind aus der Sandbox nicht lesbar, eine zuverlässige Quelle für das echte Datum gibt es in der App nicht.
+
+Umsetzung (C: Signing.swift, A: AppHealth.swift): `SigningSource` (`install`, `confirmed`), `SigningExpiry.effective` nimmt das spätere von Bundle-Datum und Bestätigung („In SideStore erneuert“ = jetzt plus sieben Tage, in UserDefaults `signConfirmedUntil`). Texte nennen die Herkunft, das Nutzungsprotokoll hängt `quelle=installation` oder `quelle=bestaetigt` an. Neue Kennungen `signBannerConfirmed`, `settingsSignConfirmed`. Tests: `SigningTests` (Fall vom 01.12., späteres Datum gewinnt, Bestätigung beendet die Warnung, Mitteilungstexte), UI-Test `TabTests.test14_SignaturErneuertBestaetigen`.
+
+Verworfen: Warnung ganz abschalten (dann fehlt sie, wenn die nächtliche Erneuerung wirklich ausfällt, zum Beispiel ohne WLAN). Offen als möglicher nächster Schritt: Der Kurzbefehl „SideStore erneuern“ könnte nach dem Refresh eine URL wie `relay://signatur-erneuert` öffnen; das scheitert aber bei gesperrtem iPhone und ist nicht gebaut.
