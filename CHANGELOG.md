@@ -2,6 +2,18 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.18 (2026-12-02)
+
+**Neu**
+- Liegt eine neuere Version bereit, fragt Relay beim Öffnen: „Neue Version x.y.z, jetzt aktualisieren?“. „Aktualisieren“ öffnet SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Das geht nur im WLAN mit LocalDevVPN. „Später“ schließt die Frage.
+- Die Frage kommt je Version einmal. Nach deiner Antwort ist für diese Version 24 Stunden Ruhe, egal ob „Aktualisieren“ oder „Später“. Erscheint in der Zwischenzeit eine noch neuere Version, fragt Relay sofort wieder.
+- In den Einstellungen steht „Update x.y.z verfügbar“ jetzt auch oben im Abschnitt „Status“. Ein Tipp darauf öffnet SideStore.
+
+**Geändert**
+- Steht beim Öffnen zugleich eine Rückfrage an, kommt zuerst die Frage nach dem Update und danach das Blatt mit der Rückfrage.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Relay kann SideStore nur öffnen, nicht direkt auf „My Apps“ springen und das Update nicht selbst anstoßen. Sehen kannst du die Frage erst, wenn nach 0.4.18 wieder eine Version erscheint.
+
 ## 0.4.17 (2026-12-01)
 
 **Behoben**

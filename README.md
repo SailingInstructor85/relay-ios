@@ -242,7 +242,13 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
    „Mehr“ (ganz unten bei der Version) und in den Einstellungen im Abschnitt „App und Signatur“. Ab drei Tagen Rest
    steht ein Hinweis oben in der App, dazu kommen Mitteilungen 72, 48 und 24 Stunden vor Ablauf. Liegt in der Quelle
    aus Punkt 4 eine neuere Version, steht oben in „Mehr“ die Zeile „Update x.y.z verfügbar“ mit „SideStore öffnen“.
-   Relay prüft das beim Öffnen, höchstens alle sechs Stunden. Das Ablaufdatum geht außerdem mit dem Nutzungsprotokoll
+   Relay prüft das beim Öffnen, höchstens alle sechs Stunden. Seit 0.4.18 fragt Relay beim Öffnen zusätzlich mit
+   einem Pop-up „Neue Version x.y.z, jetzt aktualisieren?“. „Aktualisieren“ öffnet SideStore (dort unter „My Apps“
+   einmal nach unten ziehen, dann „Update“ tippen), „Später“ schließt die Frage. Je Version fragt Relay einmal,
+   nach einer Antwort frühestens nach 24 Stunden wieder, bei einer noch neueren Version sofort. Dieselbe Zeile steht
+   auch in den Einstellungen im Abschnitt „Status“. Relay kann SideStore nur öffnen: Einen Link direkt auf „My Apps“
+   gibt es dort nicht, und der Installationslink `sidestore://install?url=` ist bewusst nicht eingebaut, solange
+   nicht am Gerät geprüft ist, ob dabei die Daten der App (SSH-Schlüssel) erhalten bleiben. Das Ablaufdatum geht außerdem mit dem Nutzungsprotokoll
    an den PC (Ereignis `app`/`signatur`, im Feld `detail` steht `signatur_bis=<Zeitpunkt in UTC>` und
    `quelle=installation` oder `quelle=bestaetigt`).
    **Grenze (seit 0.4.17):** Beim Erneuern ersetzt SideStore nicht die App, sondern installiert nur neue
