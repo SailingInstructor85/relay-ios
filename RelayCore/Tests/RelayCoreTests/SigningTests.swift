@@ -247,4 +247,30 @@ final class SigningTests: XCTestCase {
         XCTAssertTrue(AppUpdate.due(last: 5000, now: 1000), "Uhr zurückgestellt: wieder prüfen")
         XCTAssertEqual(AppUpdate.title("0.4.14"), "Update 0.4.14 verfügbar")
     }
+
+    func testUpdatePromptOncePerVersion() {
+        let t0 = 1_800_000_000.0
+        XCTAssertFalse(UpdatePrompt.due(version: nil, answeredVersion: nil, answeredAt: nil, now: t0), "ohne Update kein Pop-up")
+        XCTAssertFalse(UpdatePrompt.due(version: "", answeredVersion: nil, answeredAt: nil, now: t0))
+        XCTAssertTrue(UpdatePrompt.due(version: "0.4.18", answeredVersion: nil, answeredAt: nil, now: t0), "erste Frage")
+        // beantwortet: 24 Stunden Ruhe für dieselbe Version
+        XCTAssertFalse(UpdatePrompt.due(version: "0.4.18", answeredVersion: "0.4.18", answeredAt: t0, now: t0 + 60))
+        XCTAssertFalse(UpdatePrompt.due(version: "0.4.18", answeredVersion: "0.4.18", answeredAt: t0, now: t0 + 24 * 3600 - 1))
+        XCTAssertTrue(UpdatePrompt.due(version: "0.4.18", answeredVersion: "0.4.18", answeredAt: t0, now: t0 + 24 * 3600))
+        // eine neuere Version fragt sofort wieder
+        XCTAssertTrue(UpdatePrompt.due(version: "0.4.19", answeredVersion: "0.4.18", answeredAt: t0, now: t0 + 60))
+        // Uhr zurückgestellt oder halbe Angaben: fragen
+        XCTAssertTrue(UpdatePrompt.due(version: "0.4.18", answeredVersion: "0.4.18", answeredAt: t0, now: t0 - 10))
+        XCTAssertTrue(UpdatePrompt.due(version: "0.4.18", answeredVersion: "0.4.18", answeredAt: nil, now: t0))
+        XCTAssertTrue(UpdatePrompt.due(version: "0.4.18", answeredVersion: nil, answeredAt: t0, now: t0))
+    }
+
+    func testUpdatePromptTexts() {
+        XCTAssertEqual(UpdatePrompt.title("0.4.18"), "Neue Version 0.4.18, jetzt aktualisieren?")
+        XCTAssertTrue(UpdatePrompt.message.contains("My Apps"))
+        XCTAssertTrue(UpdatePrompt.message.contains("nach unten ziehen"))
+        XCTAssertTrue(UpdatePrompt.message.contains("WLAN mit LocalDevVPN"))
+        XCTAssertEqual(UpdatePrompt.updateLabel, "Aktualisieren")
+        XCTAssertEqual(UpdatePrompt.laterLabel, "Später")
+    }
 }

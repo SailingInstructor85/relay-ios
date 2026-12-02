@@ -223,3 +223,28 @@ public enum AppUpdate {
 
     public static func title(_ version: String) -> String { "Update \(version) verfügbar" }
 }
+
+/// Pop-up beim Öffnen der App, wenn in der Quelle eine neuere Version liegt (2026-12-02).
+///
+/// Je Version fragt Relay einmal. Nach einer Antwort („Aktualisieren“ oder „Später“) ist für diese Version 24 Stunden
+/// Ruhe, eine noch neuere Version fragt sofort wieder. Die Zeile unter „Mehr“ und in den Einstellungen bleibt davon
+/// unberührt. Sprungziel ist nur `sidestore://`: Einen Link auf „My Apps“ hat SideStore nicht (develop 4f3d18d,
+/// `URLHandler.swift`), und `sidestore://install?url=` ist am Gerät noch nicht darauf geprüft, ob die Daten der App
+/// (SSH-Schlüssel) dabei bleiben.
+public enum UpdatePrompt {
+    /// So lange bleibt das Pop-up nach einer Antwort für dieselbe Version aus.
+    public static let snooze: TimeInterval = 24 * 3600
+    public static let updateLabel = "Aktualisieren"
+    public static let laterLabel = "Später"
+    public static let message = "Relay öffnet SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Nur im WLAN mit LocalDevVPN."
+
+    public static func title(_ version: String) -> String { "Neue Version \(version), jetzt aktualisieren?" }
+
+    /// Soll das Pop-up für `version` jetzt erscheinen? `answeredVersion` und `answeredAt` sind die letzte Antwort.
+    public static func due(version: String?, answeredVersion: String?, answeredAt: Double?, now: Double) -> Bool {
+        guard let version, !version.isEmpty else { return false }
+        guard let answeredVersion, let answeredAt, answeredVersion == version else { return true }
+        // Uhr zurückgestellt: lieber einmal zu oft fragen als nie wieder.
+        return now - answeredAt >= snooze || now < answeredAt
+    }
+}

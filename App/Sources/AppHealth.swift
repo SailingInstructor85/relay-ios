@@ -9,7 +9,8 @@ import RelayCore
 /// dann gilt Bestätigung plus sieben Tage, solange das später liegt.
 /// Fehlt die Datei (Simulator, CI), bleibt alles leer und die App zeigt nichts.
 /// Ab drei Tagen Rest steht ein Hinweis oben in der App, dazu lokale Mitteilungen 72, 48 und 24 Stunden vor Ablauf
-/// (bei jedem Start und jedem Öffnen neu geplant). Das Datum geht einmal je Start ins Nutzungsprotokoll, damit der PC
+/// (bei jedem Start und jedem Öffnen neu geplant). Liegt eine neuere Version in der Quelle, fragt beim Öffnen einmal je
+/// Version ein Pop-up „Neue Version x.y.z, jetzt aktualisieren?“ (RelayCore `UpdatePrompt`, gezeigt in `RootView`). Das Datum geht einmal je Start ins Nutzungsprotokoll, damit der PC
 /// warnen kann. Die Quelle wird höchstens alle sechs Stunden geladen. Ohne Netz oder bei einem Fehler bleibt die App still.
 @MainActor
 final class AppHealth: ObservableObject {
@@ -17,6 +18,8 @@ final class AppHealth: ObservableObject {
     private static let lastCheckKey = "updateLastCheck"
     private static let latestKey = "updateLatest"
     private static let confirmedKey = "signConfirmedUntil"
+    private static let promptVersionKey = "updatePromptVersion"
+    private static let promptAtKey = "updatePromptAt"
 
     /// Ablauf laut Bundle (letzte Installation), nil ohne Profil.
     @Published private(set) var installExpiry: Date?
@@ -28,6 +31,8 @@ final class AppHealth: ObservableObject {
     var expiry: Date? { effective?.date }
     /// Neuere Version aus der Quelle, nil wenn die App aktuell ist oder noch nichts bekannt ist.
     @Published private(set) var update: String?
+    /// Version, für die das Pop-up „Neue Version …“ ansteht (RelayCore `UpdatePrompt`), sonst nil.
+    @Published private(set) var prompt: String?
     /// Meldung, wenn sich SideStore nicht öffnen ließ.
     @Published var storeNote: String?
 
@@ -77,7 +82,31 @@ final class AppHealth: ObservableObject {
     func refresh() {
         guard started else { return }
         scheduleReminders()
+        offerPrompt()
         Task { await checkUpdate() }
+    }
+
+    // MARK: Pop-up zum Update
+
+    /// Stellt das Pop-up an, wenn für die bekannte neuere Version noch keine Antwort aus den letzten 24 Stunden vorliegt.
+    private func offerPrompt() {
+        let d = UserDefaults.standard
+        let due = UpdatePrompt.due(version: update, answeredVersion: d.string(forKey: Self.promptVersionKey),
+                                   answeredAt: d.object(forKey: Self.promptAtKey) as? Double, now: Date().timeIntervalSince1970)
+        let next = due ? update : nil
+        if next != prompt { prompt = next }
+    }
+
+    /// Antwort auf das Pop-up. Beide Antworten merken sich Version und Zeitpunkt, „Aktualisieren“ öffnet dazu SideStore.
+    func answerPrompt(update go: Bool) {
+        guard let v = prompt ?? update else { return }
+        let d = UserDefaults.standard
+        d.set(v, forKey: Self.promptVersionKey)
+        d.set(Date().timeIntervalSince1970, forKey: Self.promptAtKey)
+        prompt = nil
+        UsageRecorder.shared.record("app", go ? "update-popup aktualisieren" : "update-popup später", detail: v)
+        // Das Blatt „Rückfrage jetzt“ hat auf das Pop-up gewartet. Führt der Weg nach SideStore, kommt es beim Zurückkehren.
+        if go { openStore() } else { AppModel.shared.offerQuestionPrompt() }
     }
 
     private static func readExpiry() -> Date? {
@@ -131,6 +160,7 @@ final class AppHealth: ObservableObject {
             update = found
             if let found { UsageRecorder.shared.record("app", "update verfügbar", detail: found) }
         }
+        offerPrompt()
     }
 
     func openStore() {
@@ -179,6 +209,24 @@ struct SigningBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 12).padding(.vertical, 4)
+    }
+}
+
+/// Zeile im Abschnitt „Status“ der Einstellungen, wenn eine neuere Version in der Quelle liegt. Ein Tipp öffnet SideStore.
+struct UpdateStatusRow: View {
+    @ObservedObject private var health = AppHealth.shared
+
+    var body: some View {
+        if let v = health.update {
+            Button { health.openStore() } label: {
+                HStack {
+                    Text(AppUpdate.title(v)).foregroundStyle(.primary)
+                    Spacer()
+                    Text(AppUpdate.storeLabel).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("statusUpdate")
+        }
     }
 }
 

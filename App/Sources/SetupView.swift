@@ -54,6 +54,7 @@ struct SetupView: View {
             Section("Status") {
                 HStack { Text("Verbindung"); Spacer(); Text(model.connLabel).foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                 if !via.isEmpty { HStack { Text("Adresse"); Spacer(); Text(via).foregroundStyle(.secondary) } }
+                if !firstRun { UpdateStatusRow() }
                 if !model.hostKey.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Gepinnter Host-Schlüssel")

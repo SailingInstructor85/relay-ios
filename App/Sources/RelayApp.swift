@@ -103,6 +103,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var approvals = Approvals.shared
+    @ObservedObject private var health = AppHealth.shared
+    /// Das Pop-up zum Update wartet, solange die App gesperrt ist oder ein Blatt offen ist.
+    private var updatePromptShown: Bool {
+        health.prompt != nil && model.configured && !model.locked && !approvals.showSheet
+            && !model.showQuestionPrompt && model.incomingFiles.isEmpty
+    }
     var body: some View {
         VStack(spacing: 0) {
             if model.configured && !model.locked { TopNotices(); SigningBanner() }
@@ -122,6 +128,13 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { !model.incomingFiles.isEmpty && !model.locked && model.configured },
                                     set: { if !$0 { model.dropIncoming() } })) {
             ShareView(files: model.incomingFiles) { model.dropIncoming() }.environmentObject(model)
+        }
+        // beim Öffnen der App: einmal je Version die Frage nach dem Update (AppHealth.prompt)
+        .alert(UpdatePrompt.title(health.prompt ?? health.update ?? ""), isPresented: Binding(get: { updatePromptShown }, set: { _ in })) {
+            Button(UpdatePrompt.updateLabel) { health.answerPrompt(update: true) }
+            Button(UpdatePrompt.laterLabel, role: .cancel) { health.answerPrompt(update: false) }
+        } message: {
+            Text(UpdatePrompt.message)
         }
     }
 }

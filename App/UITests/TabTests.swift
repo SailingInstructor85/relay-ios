@@ -227,8 +227,23 @@ final class TabTests: RelayTestCase {
     /// Signatur läuft in zweieinhalb Tagen ab (künstliches Datum): Der Hinweis steht oben in der App und nennt das WLAN.
     /// Dazu liegt in der Quelle eine neuere Version: „Mehr“ zeigt die Zeile mit „SideStore öffnen“ und den Satz zum WLAN.
     /// In den Einstellungen steht das Ablaufdatum, und es geht mit dem Nutzungsprotokoll an den PC.
+    /// Beim Öffnen fragt zuerst das Pop-up „Neue Version 9.9.9, jetzt aktualisieren?“. „Später“ schließt es, die Zeilen
+    /// zum Update bleiben stehen (auch im Abschnitt „Status“ der Einstellungen).
     func test12_SignaturHinweisUndUpdate() {
-        launchConnected(extraEnv: ["RELAY_UI_SIGN_DAYS": "2.5", "RELAY_UI_UPDATE": "9.9.9"])
+        launch(extraEnv: ["RELAY_UI_SIGN_DAYS": "2.5", "RELAY_UI_UPDATE": "9.9.9"])
+        // Das Pop-up liegt über allem. Erst beantworten, dann auf den Startbildschirm warten und Tabs wählen.
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 60), "Pop-up zum Update fehlt beim Öffnen")
+        expect("Neue Version 9.9.9, jetzt aktualisieren?", 3)
+        expect("nach unten ziehen", 3)
+        XCTAssertTrue(alert.buttons["Aktualisieren"].exists, "Knopf „Aktualisieren“ fehlt im Pop-up")
+        shot("update-popup")
+        alert.buttons["Später"].tap()
+        settle(1)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Pop-up bleibt nach „Später“ stehen")
+        XCTAssertTrue(waitHome(60), "Startbildschirm nicht geladen")
+        settle(1)
+        showSessions()
         let banner = id("signBanner")
         XCTAssertTrue(banner.waitForExistence(timeout: 5), "Hinweis zur Signatur fehlt bei 2,5 Tagen Rest")
         XCTAssertTrue(banner.label.contains("in 2 Tagen ab"), "Hinweistext: \(banner.label)")
@@ -244,9 +259,11 @@ final class TabTests: RelayTestCase {
         shot("mehr-update")
         mainMenu("Einstellungen")
         settle(1)
+        XCTAssertTrue(reveal("Update 9.9.9 verfügbar"), "Update-Zeile fehlt im Abschnitt „Status“ der Einstellungen")
+        XCTAssertTrue(id("statusUpdate").exists, "Kennung der Update-Zeile im Abschnitt „Status“ fehlt")
         XCTAssertTrue(reveal("Signatur gültig bis"), "Ablaufdatum fehlt in den Einstellungen")
         XCTAssertTrue(id("signLine").label.contains("noch 2 Tage"), "Zeile: \(id("signLine").label)")
-        expect("Update 9.9.9 verfügbar", 3)
+        XCTAssertTrue(id("updateLine").exists, "Update-Zeile fehlt im Abschnitt „App und Signatur“")
         shot("einstellungen-signatur")
         reveal("Protokoll jetzt senden")
         tapID("usageSend")
@@ -292,5 +309,27 @@ final class TabTests: RelayTestCase {
         XCTAssertTrue(line.contains("laut Bestätigung"), "Zeile: \(line)")
         XCTAssertTrue(line.contains("noch 6 Tage") || line.contains("noch 7 Tage"), "Zeile: \(line)")
         shot("einstellungen-signatur-bestaetigt")
+    }
+
+    /// Das Pop-up zum Update kommt je Version nur einmal: „Aktualisieren“ schließt es, und nach einem Neustart der App
+    /// (Einstellungen bleiben) fragt Relay für dieselbe Version nicht noch einmal. Die Zeile unter „Mehr“ bleibt.
+    func test15_UpdatePopupNurEinmalJeVersion() {
+        launch(extraEnv: ["RELAY_UI_UPDATE": "9.9.9"])
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 60), "Pop-up zum Update fehlt beim Öffnen")
+        XCTAssertTrue(alert.buttons["Später"].exists, "Knopf „Später“ fehlt im Pop-up")
+        alert.buttons["Aktualisieren"].tap()
+        settle(1)
+        // SideStore gibt es im Simulator nicht: Die App bleibt vorn, das Pop-up ist weg.
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Pop-up bleibt nach „Aktualisieren“ stehen")
+        XCTAssertTrue(waitHome(60), "Startbildschirm nicht geladen")
+        app.terminate()
+        launch(keep: true, extraEnv: ["RELAY_UI_UPDATE": "9.9.9"])
+        XCTAssertTrue(waitHome(60), "App nach dem Neustart nicht verbunden")
+        settle(2)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Pop-up kommt für dieselbe Version nach dem Neustart wieder")
+        showTab(Self.tabMore)
+        XCTAssertTrue(id("updateRow").waitForExistence(timeout: 5), "Zeile zum Update fehlt in „Mehr“ nach beantwortetem Pop-up")
+        shot("mehr-update-nach-popup")
     }
 }

@@ -133,6 +133,8 @@ extension AppModel {
     /// fehlt dann, und eine Antwort käme nicht an.
     func offerQuestionPrompt() {
         guard questionPromptDue, isForeground, configured, state == .connected, !locked else { return }
+        // Das Pop-up zum Update steht noch: erst danach (AppHealth.answerPrompt ruft wieder hier an).
+        guard AppHealth.shared.prompt == nil else { return }
         questionPromptDue = false
         guard !showQuestionPrompt, openNotice == nil, incomingFiles.isEmpty, !Approvals.shared.showSheet else { return }
         let later = UserDefaults.standard.double(forKey: QuestionPrompt.laterKey)
