@@ -1323,3 +1323,9 @@ Risiken:
 Offen:
 - Am iPhone prüfen, nach dem Update auf 0.4.19: Frage stellen, beide Zeilen unter der Frage sehen. Flugmodus an, Frage einsprechen, Flugmodus aus: Sie geht von selbst hinaus, einmal. Während der Chief arbeitet, WLAN kurz aus und wieder an: kein Doppel beim Chief, keine Handarbeit.
 - Soll das Gateway einen HTTPS-Zugang für echten Hintergrund-Upload bekommen (siehe oben)? Das wäre ein eigener Backlog-Eintrag und braucht Martins Entscheidung zur Firewall.
+
+CI, Runde 1 (Lauf 47189609327, Stand 92c9ff4):
+- Kein Test war rot. Grün: `core-tests`, `simulator (liste)` und `simulator (chat, ChatTests)` mit `test29` und `test34`.
+- Nicht gelaufen: `simulator (design)`, `simulator (eingabe)`, `simulator (info)` und `ipa`. GitHub hat sie nach 15 bis 20 Minuten abgebrochen, weil kein macOS-Runner frei war („The job was not acquired by Runner of type hosted even after multiple attempts“). Über diese vier Jobs sagt der Lauf also nichts aus.
+- Das Nachtbau-Skript hat den Lauf schon vorher als rot gewertet: `gh run watch` brach mit HTTP 502 von der GitHub-API ab, während der Lauf noch lief. Der Fehlerauszug für die Reparatur war deshalb leer.
+- Am Code ist nichts geändert. Dieser Eintrag ist der einzige Inhalt des Reparatur-Commits, die nächste Runde lässt die CI neu laufen.
