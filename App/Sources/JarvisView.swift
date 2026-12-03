@@ -39,7 +39,8 @@ struct JarvisView: View {
     @State private var askedInitial = false
 
     /// Ein Zug im Verlauf. `topic` und `ref` nur bei Rückmeldungen, die der Chief von sich aus schreibt (`JarvisSay`);
-    /// `status`: was unter der Frage steht, solange die Antwort aussteht („Chief hat es“).
+    /// `status`: was unter der Frage steht, solange die Antwort aussteht („Am Rechner angekommen“, dann „Chief
+    /// arbeitet daran“, `JarvisDelivery`).
     struct Turn: Identifiable {
         var id = UUID(); let q: String; var a: String; var done: Bool; let voice: Bool; var ts = Date().timeIntervalSince1970
         var topic: String? = nil; var ref: String? = nil; var status = ""
@@ -129,7 +130,7 @@ struct JarvisView: View {
                                 if t.a.isEmpty && !t.done {
                                     HStack(spacing: 8) {
                                         ProgressView()
-                                        // der Chief hat die Nachricht, die Antwort kommt noch
+                                        // bestätigt: am Rechner angekommen, dann beim Chief; die Antwort kommt noch
                                         if !t.status.isEmpty {
                                             Text(t.status).font(.footnote).foregroundStyle(.secondary)
                                                 .accessibilityIdentifier("jarvisTaken")
@@ -534,7 +535,9 @@ struct JarvisView: View {
 
     // MARK: Warteschlange ohne Verbindung
 
-    private var waiting: [OutItem] { outbox.items(for: JarvisOutbox.key) }
+    /// Was als wartende Zeile unter dem Verlauf steht. Nachrichten, die dieser Chat gerade selbst sendet, liegen
+    /// zwar auch im Postausgang (`Outbox.beginDirect`), stehen aber schon als Zeile mit Fortschrittskreis im Verlauf.
+    private var waiting: [OutItem] { outbox.items(for: JarvisOutbox.key).filter { !outbox.direct.contains($0.id) } }
 
     /// Die Nachricht wartet auf dem iPhone und geht von selbst an Jarvis, sobald die Verbindung steht (auch nach
     /// einem Neustart der App). `files`: Anhänge in der Dateiablage der Outbox.
@@ -820,6 +823,10 @@ struct JarvisView: View {
     /// eine offene Rückfrage (`JarvisDocs.askParams`).
     /// Ohne Verbindung wartet die Frage in der Outbox und geht später von selbst hinaus (`queue`). Reißt die
     /// Verbindung beim Warten auf die Antwort, landet sie ebenfalls dort, statt als „Fehler“ zu enden.
+    /// Sicher zugestellt (`JarvisDelivery`): Die Frage liegt vom ersten Moment an im Postausgang auf Platte
+    /// (`Outbox.beginDirect`), auch wenn dieser Chat sie selbst sendet. Das Gateway bestätigt sie zweimal („Am Rechner
+    /// angekommen“, „Chief arbeitet daran“), beides steht unter der Frage. Bleibt die erste Bestätigung 10 s aus,
+    /// verbindet die App neu und der Postausgang schickt die Frage unter derselben Kennung noch einmal.
     /// Ergebnis: true, wenn jetzt eine Antwort (oder eine Absage des Gateways) in der Zeile steht.
     @discardableResult
     private func ask(_ raw: String, byVoice: Bool, trigger: String? = nil, t0: Date? = nil, shown: String? = nil, upload: Bool = false) async -> Bool {
@@ -832,9 +839,12 @@ struct JarvisView: View {
         // die Frage sperrt das Feld nicht: Während die Antwort aussteht, geht die nächste Nachricht sofort raus
         pending += 1; defer { pending -= 1 }
         notice = nil
-        let turn = Turn(q: shown ?? q, a: "", done: false, voice: byVoice)
-        let tid = turn.id
+        // `ref` wie bei Antworten aus dem Postausgang: Kommt dieselbe Antwort nach einem Absturz noch einmal über
+        // den Postausgang, steht sie nicht doppelt im Verlauf (`JarvisSay.adding`)
+        let tid = UUID()
+        let turn = Turn(id: tid, q: shown ?? q, a: "", done: false, voice: byVoice, ref: JarvisOutbox.ref(tid.uuidString))
         turns.append(turn)
+        Outbox.shared.beginDirect(id: tid.uuidString, text: q, voice: byVoice, shown: shown, upload: upload)
         let speak = byVoice && speakAnswers
         // Soll die Antwort vorgelesen werden, bleibt der Bildschirm an, bis sie da ist: Sperrt sich das iPhone beim
         // Warten, gibt iOS der App die Tonausgabe nicht mehr und die Antwort bliebe stumm.
@@ -849,7 +859,7 @@ struct JarvisView: View {
         // verbunden gilt: kurz prüfen. Ohne Antwort wartet die Frage in der Outbox, sie ging sicher nicht hinaus.
         if !(await model.ensureAlive()) {
             turns.removeAll { $0.id == tid }
-            Outbox.shared.add(id: tid.uuidString, key: JarvisOutbox.key, text: q, voice: byVoice, shown: shown, upload: upload)
+            Outbox.shared.failDirect(tid.uuidString, .again(sent: false), why: "")
             UsageRecorder.shared.record("jarvis", "in postausgang", kind: byVoice ? "diktat" : "text", length: q.count)
             if speak { voice.speakUnlessStopped(JarvisOutbox.spokenQueued) }
             return false
@@ -861,7 +871,7 @@ struct JarvisView: View {
             // die Kennung der Zeile geht als `client_id` mit: Ein zweiter Versand derselben Frage löst nichts doppelt aus
             var params = JarvisDocs.askParams(text: q, byVoice: byVoice, upload: upload)
             params["client_id"] = .string(tid.uuidString)
-            let r = try await model.rpc("ask", .object(params), timeout: 300, onProgress: { delta in
+            let r = try await model.askJarvis(params, onProgress: { delta in
                 Task { @MainActor in
                     edit(tid) { $0.a += delta }
                     if !streamed.value { stamp.first = Date() }
@@ -869,9 +879,11 @@ struct JarvisView: View {
                     if speak { voice.feed(delta) }
                 }
             }, onStatus: { o in
-                // „Chief hat es“: Die Nachricht ist in seiner Sitzung, die Antwort kommt noch
+                // „Am Rechner angekommen“, dann „Chief arbeitet daran“: Die Bestätigung steht unter der Frage und
+                // wird mit der Nachricht gemerkt, die Antwort kommt noch
                 Task { @MainActor in
                     if let label = JarvisAsk.statusLabel(o) { edit(tid) { $0.status = label } }
+                    Outbox.shared.confirm(tid.uuidString, o)
                 }
             })
             let final = r.str("text", turns.first(where: { $0.id == tid })?.a ?? "")
@@ -882,21 +894,26 @@ struct JarvisView: View {
             edit(tid) { $0.a = final }
         } catch {
             let why = error.localizedDescription
-            switch JarvisOutbox.outcome(remote: (error as? RelayError)?.remote ?? false, message: why, once: model.askOnce) {
+            let outcome = JarvisOutbox.outcome(remote: (error as? RelayError)?.remote ?? false, message: why, once: model.askOnce)
+            switch outcome {
             case .refused:
                 edit(tid) { $0.a = "Fehler: \(why)" }
                 if speak { voice.speakUnlessStopped("Das hat nicht geklappt.") }
             case .again:
-                // nicht angekommen (oder das Gateway erkennt die Wiederholung): Die Frage wartet unter derselben Kennung
+                // nicht angekommen, oder das Gateway erkennt die Wiederholung: Die Frage wartet unter derselben
+                // Kennung im Postausgang und geht von selbst wieder hinaus. War sie schon bestätigt, holt der
+                // nächste Versuch nur noch die Antwort.
+                let confirmed = !(turns.first(where: { $0.id == tid })?.status.isEmpty ?? true)
                 turns.removeAll { $0.id == tid }
-                Outbox.shared.add(id: tid.uuidString, key: JarvisOutbox.key, text: q, voice: byVoice, shown: shown, upload: upload)
+                Outbox.shared.failDirect(tid.uuidString, outcome, why: why)
                 UsageRecorder.shared.record("jarvis", "in postausgang", kind: byVoice ? "diktat" : "text", length: q.count, error: why)
-                if speak { voice.speakUnlessStopped(JarvisOutbox.spokenQueued) }
+                if speak && !confirmed { voice.speakUnlessStopped(JarvisOutbox.spokenQueued) }
                 return false
             case .unclear:
-                // die Verbindung riss beim Warten: Ob die Frage am PC ist, weiß die App nicht. Sie bleibt stehen.
+                // nur mit einem Gateway ohne `ask_once`: Die Verbindung riss beim Warten, und ob die Frage am PC
+                // ist, weiß die App nicht. Sie bleibt stehen.
                 turns.removeAll { $0.id == tid }
-                Outbox.shared.addUnclear(id: tid.uuidString, text: q, voice: byVoice, shown: shown, upload: upload)
+                Outbox.shared.failDirect(tid.uuidString, outcome, why: why)
                 UsageRecorder.shared.record("jarvis", "fehler", kind: byVoice ? "diktat" : "text", error: why)
                 if speak { voice.speakUnlessStopped("Das hat nicht geklappt.") }
                 return false
@@ -904,6 +921,8 @@ struct JarvisView: View {
         }
         edit(tid) { $0.done = true }
         persist()
+        // erst jetzt, mit der Antwort auf Platte, verlässt die Nachricht den Postausgang
+        Outbox.shared.endDirect(tid.uuidString)
         if let trigger, let t0, byVoice {
             func ms(_ d: Date) -> Int { Int(d.timeIntervalSince(t0) * 1000) }
             var stages = ["heard": ms(sent), "answer": ms(Date())]

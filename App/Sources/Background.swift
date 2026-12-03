@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import BackgroundTasks
 import LocalAuthentication
+import RelayCore
 
 /// iOS background app refresh: now and then (iOS decides when, typically every 15 to 60 minutes and less often for
 /// apps that are rarely opened) Relay connects briefly, lets the missed events raise their notifications and
@@ -14,6 +15,8 @@ enum BackgroundRefresh {
             schedule()
             let work = Task { @MainActor in
                 let ok = await AppModel.shared.backgroundCheck()
+                // ist danach noch etwas an Jarvis unbestätigt, soll der nächste Abruf bald kommen
+                schedule(soon: Outbox.shared.hasUnconfirmedJarvis)
                 task.setTaskCompleted(success: ok)
             }
             task.expirationHandler = {
@@ -23,9 +26,11 @@ enum BackgroundRefresh {
         }
     }
 
-    static func schedule() {
+    /// `soon`: Eine Nachricht an Jarvis ist noch nicht am Rechner bestätigt. Dann bittet die App um einen frühen
+    /// Abruf (`JarvisDelivery.refreshDelay`). Wann iOS ihn wirklich gewährt, entscheidet iOS allein.
+    static func schedule(soon: Bool = false) {
         let r = BGAppRefreshTaskRequest(identifier: id)
-        r.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        r.earliestBeginDate = Date(timeIntervalSinceNow: JarvisDelivery.refreshDelay(unconfirmed: soon))
         try? BGTaskScheduler.shared.submit(r)
     }
 

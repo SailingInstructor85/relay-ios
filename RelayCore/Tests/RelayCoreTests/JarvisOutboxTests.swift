@@ -68,11 +68,11 @@ final class JarvisOutboxTests: XCTestCase {
     }
 
     func testStatusLine() {
-        XCTAssertEqual(JarvisOutbox.status(item("a"), connected: false, network: true), "wartet auf Verbindung")
+        XCTAssertEqual(JarvisOutbox.status(item("a"), connected: false, network: true), "wartet auf Verbindung, neuer Versuch etwa alle 10 Sekunden")
         XCTAssertEqual(JarvisOutbox.status(item("a"), connected: false, network: false), "wartet auf Netz")
         XCTAssertEqual(JarvisOutbox.status(item("a"), connected: true, network: true), "sendet gleich…")
         XCTAssertEqual(JarvisOutbox.status(item("a", state: .sending), connected: true, network: true), "sendet…")
-        XCTAssertEqual(JarvisOutbox.status(item("a", state: .sending), connected: true, network: true, taken: "Chief hat es"), "Chief hat es")
+        XCTAssertEqual(JarvisOutbox.status(item("a", state: .sending), connected: true, network: true, taken: "Chief arbeitet daran"), "Chief arbeitet daran")
         XCTAssertTrue(JarvisOutbox.actionable(item("a")))
         XCTAssertFalse(JarvisOutbox.actionable(item("a", state: .sending)))
         XCTAssertTrue(JarvisOutbox.actionable(item("a", state: .failed)))
@@ -92,6 +92,7 @@ final class JarvisOutboxTests: XCTestCase {
         let p = JarvisOutbox.params(up)
         XCTAssertEqual(p["upload"], .bool(true)); XCTAssertEqual(p["client_id"], .string("a"))
         XCTAssertEqual(p["source"], .string("voice")); XCTAssertEqual(p["stream"], .bool(false)); XCTAssertEqual(p["status"], .bool(true))
+        XCTAssertEqual(p["ack"], .bool(true))
         // nichts hochgeladen (Dateien fehlen): Der Text bleibt, die Verweise gehen
         let none = JarvisOutbox.uploaded(waiting, paths: [], vault: "")
         XCTAssertEqual(none.text, "Bitte ablegen"); XCTAssertTrue(none.files.isEmpty); XCTAssertFalse(none.upload)

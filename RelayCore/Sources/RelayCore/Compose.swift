@@ -182,20 +182,25 @@ public struct OutItem: Sendable, Equatable, Identifiable {
     public var shown: String?
     /// Nur Jarvis: Die Nachricht ist ein Upload, das Gateway legt dafür immer einen neuen Vorgang an.
     public var upload: Bool
+    /// Nur Jarvis: die letzte Bestätigung des Gateways zu dieser Nachricht (`JarvisDelivery.Ack`: `received` = am
+    /// Rechner angekommen, `taken` = in Arbeit). nil, solange nichts bestätigt ist. Eine bestätigte Nachricht geht
+    /// nur noch hinaus, um ihre Antwort abzuholen.
+    public var ack: String?
 
     public init(id: String, key: String, text: String, at: Double, state: OutState = .queued, error: String? = nil,
                 tries: Int = 0, doneAt: Double = 0, force: Bool = false, files: [String] = [],
-                voice: Bool = false, shown: String? = nil, upload: Bool = false) {
+                voice: Bool = false, shown: String? = nil, upload: Bool = false, ack: String? = nil) {
         self.id = id; self.key = key; self.text = text; self.at = at; self.state = state; self.error = error
         self.tries = tries; self.doneAt = doneAt; self.force = force; self.files = files
-        self.voice = voice; self.shown = shown; self.upload = upload
+        self.voice = voice; self.shown = shown; self.upload = upload; self.ack = ack
     }
 
     public var json: JSON {
         .obj(["id": .string(id), "key": .string(key), "text": .string(text), "at": .number(at), "state": .string(state.rawValue),
               "error": error.map { .string($0) }, "tries": .number(Double(tries)), "done_at": .number(doneAt), "force": .bool(force),
               "files": files.isEmpty ? nil : .array(files.map { .string($0) }),
-              "voice": voice ? .bool(true) : nil, "shown": shown.map { .string($0) }, "upload": upload ? .bool(true) : nil])
+              "voice": voice ? .bool(true) : nil, "shown": shown.map { .string($0) }, "upload": upload ? .bool(true) : nil,
+              "ack": ack.map { .string($0) }])
     }
 
     public static func from(_ o: JSON) -> OutItem? {
@@ -204,7 +209,8 @@ public struct OutItem: Sendable, Equatable, Identifiable {
         guard !id.isEmpty, !key.isEmpty, !text.isEmpty || !files.isEmpty else { return nil }
         return OutItem(id: id, key: key, text: text, at: o.num("at"), state: OutState(rawValue: o.str("state")) ?? .queued,
                        error: o["error"].string, tries: o["tries"].int ?? 0, doneAt: o.num("done_at"), force: o.flag("force"),
-                       files: files, voice: o.flag("voice"), shown: o["shown"].string, upload: o.flag("upload"))
+                       files: files, voice: o.flag("voice"), shown: o["shown"].string, upload: o.flag("upload"),
+                       ack: o["ack"].string)
     }
 }
 
@@ -225,7 +231,7 @@ public enum OutboxLogic {
     public static func retried(_ i: OutItem, force: Bool?, newId: String) -> OutItem {
         OutItem(id: i.state == .failed ? newId : i.id, key: i.key, text: i.text, at: i.at, state: .queued, error: nil,
                 tries: i.state == .failed ? 0 : i.tries, doneAt: 0, force: force ?? i.force, files: i.files,
-                voice: i.voice, shown: i.shown, upload: i.upload)
+                voice: i.voice, shown: i.shown, upload: i.upload, ack: i.state == .failed ? nil : i.ack)
     }
 
     /// The list as it is kept on disk: delivered ones are done, a send cut off by the app's end counts as not sent.

@@ -108,6 +108,10 @@ final class AppModel: ObservableObject {
     /// `hello_ok.config.ask_once`: Das Gateway erkennt eine zweimal gesendete Frage an Jarvis an ihrer `client_id`
     /// (`JarvisOutbox`). Ohne die Zusage sendet die App eine Frage mit offenem Ausgang nicht von selbst noch einmal.
     var askOnce = false
+    /// `hello_ok.config.ask_ack`: Das Gateway bestätigt jede Frage an Jarvis sofort mit der Statuszeile `received`
+    /// („am Rechner angekommen“). Nur dann wertet die App das Ausbleiben der Bestätigung als tote Verbindung
+    /// (`JarvisDelivery.silent`).
+    var askAck = false
     var driveActive = false            // Sprachmodus offen: er liest selbst vor, keine zweite Stimme (DriveView)
     var lastJarvisWarm = Date.distantPast
     var jarvisWarmUnsupported = false
@@ -250,6 +254,7 @@ final class AppModel: ObservableObject {
 
     func setForeground(_ fg: Bool) {
         foreground = fg
+        Outbox.shared.foregroundChanged(fg)
         if !fg { beginLinger() }
         if fg {
             endLinger()
@@ -357,6 +362,7 @@ final class AppModel: ObservableObject {
     func backgroundCheck() async -> Bool {
         guard await connectOnce(timeout: 20) else { releaseBackground(); return false }
         try? await Task.sleep(nanoseconds: 1_500_000_000) // late events after hello_ok
+        await Outbox.shared.settleJarvis(max: 20)          // unbestätigte Nachrichten an Jarvis: dem Sender Zeit geben
         await PhoneAccessStore.shared.waitIdle(max: 20)    // Telefonzugriff: laufende Lesebefehle zu Ende bringen
         releaseBackground()
         return true
@@ -424,8 +430,12 @@ final class AppModel: ObservableObject {
             if Date().timeIntervalSince(started) > 20 { backoff = 2 }
             // wait: backoff, or until a kick / foreground comes back
             // after `desktop_sleep` the PC is gone for a while: try every 5 minutes instead of hammering
-            let until = Date().addingTimeInterval(kick ? 0.3 : (desktopSleepAt != nil ? 300 : backoff))
-            while Date() < until && !kick { try? await Task.sleep(nanoseconds: 250_000_000) }
+            // wartet eine Nachricht an Jarvis, nie länger als 10 s (`JarvisDelivery.reconnectWait`); die Pause wird
+            // laufend neu bemessen, damit eine eben erst geschriebene Nachricht eine lange Pause verkürzt
+            let waitFrom = Date(), pause = desktopSleepAt != nil ? 300 : backoff
+            while !kick, Date().timeIntervalSince(waitFrom) < JarvisDelivery.reconnectWait(pause, waiting: Outbox.shared.jarvisWaiting) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
             if !foreground { // background: stay offline until we come back
                 while !foreground && !Task.isCancelled { try? await Task.sleep(nanoseconds: 500_000_000) }
             }
@@ -820,6 +830,7 @@ final class AppModel: ObservableObject {
         let live = VoiceMode.isLive(config["voice"].string)
         if live != voiceLive { voiceLive = live }
         askOnce = config.flag("ask_once")
+        askAck = config.flag("ask_ack")
         var raw: [String: JSON] = [:]
         for k in ["avatars", "avatar_colors", "avatar_topics"] where config.has(k) { raw[k] = config[k] }
         let l = Avatars.look(from: .object(raw))

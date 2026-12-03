@@ -46,6 +46,34 @@ extension AppModel {
         }
     }
 
+    /// Eine Frage an Jarvis (`ask`) mit Empfangsbestätigung. `params` trägt `ack: true` (`JarvisDocs.askParams`):
+    /// Das Gateway meldet sofort `received`, später `taken`, beide kommen über `onStatus`. Bestätigt das Gateway den
+    /// Empfang (`askAck`) und kommt trotz stehender Verbindung `JarvisDelivery.retryEvery` Sekunden lang nichts,
+    /// ist die Verbindung tot (Funkloch, Netzwechsel): Die App verbindet neu, dieser Aufruf endet mit einem Fehler,
+    /// und der Postausgang schickt die Nachricht unter derselben Kennung noch einmal.
+    func askJarvis(_ params: [String: JSON], onProgress: (@Sendable (String) -> Void)? = nil,
+                   onStatus: (@Sendable (JSON) -> Void)? = nil) async throws -> JSON {
+        let heard = HeardFlag()
+        let watch = Task { @MainActor [weak self] in
+            var quiet = 0.0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled, !heard.value else { return }
+                // die Zeit zählt erst, wenn die Verbindung steht (vorher wartet `rpc` selbst auf sie)
+                quiet = self.isConnected ? quiet + 1 : 0
+                if JarvisDelivery.silent(acks: self.askAck, heard: heard.value, quiet: quiet) {
+                    UsageRecorder.shared.record("jarvis", "keine bestätigung: neu verbinden")
+                    self.reconnect()
+                    return
+                }
+            }
+        }
+        defer { watch.cancel() }
+        return try await rpc("ask", .object(params), timeout: 300,
+                             onProgress: { d in heard.set(); onProgress?(d) },
+                             onStatus: { o in heard.set(); onStatus?(o) })
+    }
+
     /// Die rohe Antwort von `jarvis_context`: Füllstand (`JarvisContext.status`) oder, wenn der Chief das Gespräch führt,
     /// sein Name mit der Ablösung auf Zuruf (`JarvisContext.lead`). nil ohne Verbindung oder ohne Antwort.
     func jarvisInfo() async -> JSON? {
@@ -75,4 +103,13 @@ extension AppModel {
         let st = JSON.object(stages.mapValues { JSON.number(Double($0)) })
         Task { _ = try? await rpc("voice_timing", ["trigger": .string(trigger), "stt": "device", "stages": st], timeout: 10) }
     }
+}
+
+/// Hat ein laufendes `ask` schon etwas vom Gateway gehört (Bestätigung oder ein Stück Antwort)? Gesetzt aus den
+/// Rückrufen der Verbindung, gelesen von der Wache in `askJarvis`.
+final class HeardFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var heard = false
+    var value: Bool { lock.lock(); defer { lock.unlock() }; return heard }
+    func set() { lock.lock(); heard = true; lock.unlock() }
 }

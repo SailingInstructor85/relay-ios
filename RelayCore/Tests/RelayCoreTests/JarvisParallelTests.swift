@@ -10,8 +10,9 @@ final class JarvisParallelTests: XCTestCase {
     }
 
     func testStatusLabel() {
-        XCTAssertEqual(JarvisAsk.statusLabel(JSON.obj(["status": .string("taken"), "name": .string("Chief"), "handoff": .string("H-7")])), "Chief hat es")
-        XCTAssertEqual(JarvisAsk.statusLabel(JSON.obj(["status": .string("taken")])), "Jarvis hat es")
+        XCTAssertEqual(JarvisAsk.statusLabel(JSON.obj(["status": .string("taken"), "name": .string("Chief"), "handoff": .string("H-7")])), "Chief arbeitet daran")
+        XCTAssertEqual(JarvisAsk.statusLabel(JSON.obj(["status": .string("taken")])), "Jarvis arbeitet daran")
+        XCTAssertEqual(JarvisAsk.statusLabel(JSON.obj(["status": .string("received")])), "Am Rechner angekommen")
         XCTAssertNil(JarvisAsk.statusLabel(JSON.obj(["status": .string("queued"), "name": .string("Chief")])))
         XCTAssertNil(JarvisAsk.statusLabel(JSON.obj(["delta": .string("taken")])))
     }

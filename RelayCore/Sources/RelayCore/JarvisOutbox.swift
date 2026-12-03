@@ -7,7 +7,8 @@ import Foundation
 /// Die Kennung der Nachricht geht als `client_id` mit.
 ///
 /// Nichts doppelt: Ein Gateway, das `client_id` bei `ask` auswertet, meldet das mit `ask_once` in `hello_ok.config`
-/// (`once`). Dann darf eine Frage, deren Antwort verloren ging, von selbst noch einmal hinaus. Ohne diese Zusage
+/// (`once`). Dann darf eine Frage, deren Antwort verloren ging, von selbst noch einmal hinaus, und die App wiederholt
+/// sie im Takt von `JarvisDelivery.retryEvery`, bis das Gateway den Empfang bestätigt. Ohne diese Zusage
 /// sendet die App nur dann von selbst erneut, wenn die Frage sicher nicht am PC angekommen ist. Riss die Verbindung
 /// beim Warten auf die Antwort, bleibt die Nachricht mit „Erneut senden“ stehen, statt den Auftrag ungefragt ein
 /// zweites Mal auszulösen.
@@ -31,9 +32,16 @@ public enum JarvisOutbox {
     /// Die nächste Nachricht für den Sender der Outbox: die älteste wartende, die jetzt hinaus darf. Nachrichten an
     /// Jarvis gehen im Hintergrund nur mit `once` (iOS hält die App an, bevor die Antwort da ist) und nie dichter als
     /// `startGap` hintereinander. Alles andere wie bisher der Reihe nach.
-    public static func next(_ items: [OutItem], foreground: Bool, once: Bool, now: Double, lastStart: Double) -> OutItem? {
+    /// `lastTry`: wann jede Nachricht an Jarvis zuletzt hinausging (je Kennung). Eine, die schon einmal hinausging,
+    /// wartet bis zum nächsten Versuch `JarvisDelivery.retryEvery` (`JarvisDelivery.due`); so lange kommen andere dran.
+    public static func next(_ items: [OutItem], foreground: Bool, once: Bool, now: Double, lastStart: Double,
+                            lastTry: [String: Double] = [:]) -> OutItem? {
         let jarvisOk = (foreground || once) && now - lastStart >= startGap
-        return items.first { $0.state == .queued && (!isJarvis($0.key) || jarvisOk) }
+        return items.first { i in
+            guard i.state == .queued else { return false }
+            guard isJarvis(i.key) else { return true }
+            return jarvisOk && JarvisDelivery.due(i, lastTry: lastTry[i.id], now: now, foreground: foreground)
+        }
     }
 
     /// Ein früherer Versuch dieser Nachricht ging hinaus, sein Ausgang ist unbekannt (die App wurde dabei beendet).
@@ -88,10 +96,11 @@ public enum JarvisOutbox {
         }
         return OutItem(id: i.id, key: i.key, text: JarvisDocs.prompt(message: i.text, paths: paths, vault: vault), at: i.at,
                        state: i.state, error: i.error, tries: i.tries, doneAt: i.doneAt, force: i.force, files: [],
-                       voice: i.voice, shown: shownText(i), upload: true)
+                       voice: i.voice, shown: shownText(i), upload: true, ack: i.ack)
     }
 
-    /// Was an `ask` geht. Ohne Streaming: Die Antwort kommt am Stück in die Zeile.
+    /// Was an `ask` geht. Ohne Streaming: Die Antwort kommt am Stück in die Zeile. Die Kennung der Nachricht geht
+    /// als `client_id` mit, jeder weitere Versuch trägt dieselbe.
     public static func params(_ i: OutItem) -> [String: JSON] {
         var p = JarvisDocs.askParams(text: i.text, byVoice: i.voice, upload: i.upload)
         p["stream"] = .bool(false)
@@ -116,20 +125,24 @@ public enum JarvisOutbox {
         t.topic != nil || (t.voice && foreground)
     }
 
-    /// Bearbeiten geht, solange der Text noch der getippte ist (nicht der Auftrag mit den Pfaden der Uploads).
-    public static func editable(_ i: OutItem) -> Bool { i.state != .sending && !i.upload && i.shown == nil }
+    /// Bearbeiten geht, solange der Text noch der getippte ist (nicht der Auftrag mit den Pfaden der Uploads) und
+    /// die Nachricht nicht schon am Rechner bestätigt ist.
+    public static func editable(_ i: OutItem) -> Bool { i.state != .sending && !i.upload && i.shown == nil && i.ack == nil }
 
     /// Antippen bietet etwas an, solange die Nachricht nicht gerade unterwegs ist.
     public static func actionable(_ i: OutItem) -> Bool { i.state == .queued || i.state == .failed }
 
-    /// Die Zeile unter einer wartenden Nachricht. `taken`: „Chief hat es“, sobald das Gateway das meldet.
+    /// Die Zeile unter einer wartenden Nachricht. `taken`: „Chief arbeitet daran“, sobald das Gateway das meldet;
+    /// davor „Am Rechner angekommen“ aus der gemerkten Bestätigung (`OutItem.ack`). Ohne Verbindung steht dabei,
+    /// dass die App es von selbst weiter versucht; ohne Netz wartet sie auf das Netz.
     public static func status(_ i: OutItem, connected: Bool, network: Bool, taken: String? = nil) -> String {
         switch i.state {
         case .delivered: return "gesendet"
-        case .sending: return taken ?? "sendet…"
+        case .sending: return taken ?? JarvisDelivery.label(stored: i.ack) ?? "sendet…"
         case .queued:
+            if i.ack != nil { return connected ? JarvisDelivery.fetching : JarvisDelivery.arrivedOffline }
             if connected { return "sendet gleich…" }
-            return network ? "wartet auf Verbindung" : "wartet auf Netz"
+            return network ? "wartet auf Verbindung" + JarvisDelivery.retryHint : "wartet auf Netz"
         case .failed:
             let e = (i.error ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return e == unclearText ? e : "Nicht gesendet: " + (e.isEmpty ? "abgelehnt" : e)

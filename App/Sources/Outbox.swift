@@ -1,20 +1,29 @@
 import SwiftUI
+import UIKit
 import UserNotifications
 import RelayCore
 
 /// Messages on their way to the Desktop. A message is on disk at once (written whole and replaced, so a crash leaves the
 /// old or the new list); one worker sends them in order as soon as the link is up. Only a refusal by the gateway ends
 /// the attempts (the row then offers "Wiederholen" and "Bearbeiten"). The `client_id` makes a second send harmless when
-/// the answer got lost. Text only: a card's answer belongs to what the screen shows now and goes out at once or not at all.
+/// the answer got lost. Messages to Jarvis are confirmed by the gateway and repeated until they are (`JarvisDelivery`).
+/// Text only: a card's answer belongs to what the screen shows now and goes out at once or not at all.
 @MainActor
 final class Outbox: ObservableObject {
     static let shared = Outbox()
 
     @Published private(set) var items: [OutItem] = []
-    /// Nachrichten an Jarvis, die gerade unterwegs sind: „Chief hat es“, sobald das Gateway das meldet (je Kennung).
+    /// Nachrichten an Jarvis, die gerade unterwegs sind: „Chief arbeitet daran“, sobald das Gateway das meldet (je Kennung).
     @Published private(set) var jarvisTaken: [String: String] = [:]
+    /// Nachrichten an Jarvis, die der offene Jarvis-Chat gerade selbst sendet (mit gestreamter Antwort in seiner
+    /// Zeile). Sie liegen trotzdem von Anfang an hier auf Platte: Wird die App dabei beendet, geht die Nachricht beim
+    /// nächsten Start unter derselben Kennung noch einmal hinaus. Als wartende Zeile zeigt der Chat sie nicht.
+    @Published private(set) var direct: Set<String> = []
     /// Wann zuletzt eine wartende Frage an Jarvis hinausging (`JarvisOutbox.startGap`).
     private var jarvisStarted: Double = 0
+    /// Wann jede Nachricht an Jarvis zuletzt hinausging (je Kennung): Der nächste Versuch ohne Bestätigung folgt
+    /// nach `JarvisDelivery.retryEvery`.
+    private var jarvisTried: [String: Double] = [:]
     private var started = false
 
     private static var url: URL? {
@@ -43,13 +52,51 @@ final class Outbox: ObservableObject {
         return i
     }
 
-    /// Eine Frage an Jarvis, deren Ausgang offen ist (die Verbindung riss beim Warten auf die Antwort): Sie bleibt mit
-    /// „Erneut senden“ stehen, statt verloren zu gehen oder ungefragt ein zweites Mal hinauszugehen.
-    func addUnclear(id: String, text: String, voice: Bool, shown: String?, upload: Bool) {
-        let i = OutItem(id: id, key: JarvisOutbox.key, text: text, at: Date().timeIntervalSince1970, state: .failed,
-                        error: JarvisOutbox.unclearText, tries: 1, voice: voice, shown: shown, upload: upload)
-        update { list in list.filter { $0.id != id } + [i] }
+    // MARK: Jarvis, direkt aus dem offenen Chat
+
+    /// Der Jarvis-Chat sendet diese Frage selbst (Antwort gestreamt in seine Zeile). Sie liegt ab jetzt auf Platte,
+    /// als unterwegs: Überlebt die App den Versuch nicht, wartet die Nachricht beim nächsten Start wieder.
+    func beginDirect(id: String, text: String, voice: Bool, shown: String?, upload: Bool) {
+        guard !items.contains(where: { $0.id == id }) else { return }
+        let i = OutItem(id: id, key: JarvisOutbox.key, text: text, at: Date().timeIntervalSince1970, state: .sending,
+                        tries: 1, voice: voice, shown: shown, upload: upload)
+        direct.insert(id)
+        jarvisTried[id] = Date().timeIntervalSince1970
+        update { $0 + [i] }
     }
+
+    /// Die Antwort steht im Verlauf (oder das Gateway hat abgelehnt und der Chat zeigt den Fehler): Die Nachricht geht.
+    func endDirect(_ id: String) {
+        direct.remove(id)
+        jarvisTaken[id] = nil
+        jarvisTried[id] = nil
+        update { $0.filter { $0.id != id } }
+    }
+
+    /// Der direkte Versuch ist gescheitert (`JarvisOutbox.outcome`): Die Nachricht wartet ab jetzt als Zeile des
+    /// Postausgangs, unter derselben Kennung und mit ihrer Bestätigung. `.again`: Der Sender schickt sie von selbst
+    /// wieder. `.unclear` (nur ohne `ask_once`): Sie bleibt mit „Erneut senden“ stehen.
+    func failDirect(_ id: String, _ o: JarvisOutbox.Outcome, why: String) {
+        direct.remove(id)
+        jarvisTaken[id] = nil
+        set(id) { JarvisOutbox.failed($0, o, message: why) }
+    }
+
+    /// Eine Statuszeile des Gateways zu dieser Nachricht: „am Rechner angekommen“ oder „in Arbeit“. Die Bestätigung
+    /// wird mit der Nachricht gespeichert; ab jetzt geht es bei jedem weiteren Versuch nur noch um die Antwort.
+    func confirm(_ id: String, _ o: JSON) {
+        guard let ack = JarvisDelivery.ack(o), let item = items.first(where: { $0.id == id }) else { return }
+        if ack == .taken, let label = JarvisDelivery.label(o) { jarvisTaken[id] = label }
+        let merged = JarvisDelivery.merged(item.ack, ack)
+        guard merged != item.ack else { return }
+        if item.ack == nil { UsageRecorder.shared.record("jarvis", "am rechner bestätigt", kind: item.voice ? "diktat" : "text", length: item.text.count) }
+        set(id) { var c = $0; c.ack = merged; return c }
+    }
+
+    /// Wartet eine Nachricht an Jarvis auf die nächste Verbindung? Dann verbindet die App im 10-Sekunden-Takt neu.
+    var jarvisWaiting: Bool { JarvisDelivery.waiting(items) }
+    /// Ist eine Nachricht an Jarvis noch nicht am Rechner bestätigt?
+    var hasUnconfirmedJarvis: Bool { !JarvisDelivery.unconfirmed(items).isEmpty }
 
     /// A message the gateway refused because the session works: kept and shown as failed, with "Trotzdem senden".
     func addRefused(id: String, key: String, text: String, error: String) {
@@ -78,6 +125,82 @@ final class Outbox: ObservableObject {
     private func update(_ f: ([OutItem]) -> [OutItem]) {
         items = f(items)
         if let u = Self.url { try? OutboxLogic.encode(items).write(to: u, options: .atomic) }
+        if !AppModel.shared.isForeground { syncReminder() }
+    }
+
+    // MARK: Hintergrund und geschlossene App
+
+    private var holdTask: UIBackgroundTaskIdentifier = .invalid
+    private var holdWatch: Task<Void, Never>?
+    /// Für wie viele unbestätigte Nachrichten die Erinnerung gerade geplant ist (0 = keine geplant).
+    private var reminded = 0
+
+    /// Die App geht in den Hintergrund oder kommt zurück. Im Hintergrund, solange eine Nachricht an Jarvis noch nicht
+    /// am Rechner bestätigt ist: iOS um seine Nachlaufzeit bitten (rund 30 Sekunden), damit der Sender weiter
+    /// versuchen kann, und eine Erinnerung planen. Sie meldet sich nur, wenn iOS die App anhält oder sie geschlossen
+    /// wird, bevor alles bestätigt ist. Eine angehaltene oder geschlossene App kann nicht senden: Dann führt die
+    /// Erinnerung zurück in die App, und dort geht die Nachricht von selbst hinaus.
+    func foregroundChanged(_ fg: Bool) {
+        if fg {
+            endHold()
+            reminded = 0
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [JarvisDelivery.reminderId])
+            Notifier.remove([JarvisDelivery.reminderId])
+        } else {
+            syncReminder()
+            beginHold()
+        }
+    }
+
+    /// Plant die Erinnerung, plant sie um oder nimmt sie zurück, passend zu dem, was noch unbestätigt ist.
+    private func syncReminder() {
+        let open = JarvisDelivery.unconfirmed(items)
+        guard open.count != reminded else { return }
+        reminded = open.count
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [JarvisDelivery.reminderId])
+        if open.isEmpty { Notifier.remove([JarvisDelivery.reminderId]) }  // inzwischen bestätigt: Eine schon gezeigte Erinnerung geht
+        guard NotifyDefaults.enabled, let r = JarvisDelivery.reminder(open) else { return }
+        let c = UNMutableNotificationContent()
+        c.title = r.title
+        c.body = r.body
+        c.sound = .default
+        c.threadIdentifier = "jarvis"
+        c.userInfo = ["jarvisSay": "1"]  // ein Tipp öffnet den Jarvis-Chat
+        center.add(UNNotificationRequest(identifier: JarvisDelivery.reminderId, content: c,
+                                         trigger: UNTimeIntervalNotificationTrigger(timeInterval: JarvisDelivery.remindAfter, repeats: false)))
+    }
+
+    private func beginHold() {
+        guard holdTask == .invalid, !JarvisDelivery.unconfirmed(items).isEmpty else { return }
+        holdTask = UIApplication.shared.beginBackgroundTask(withName: "relay-jarvis-senden") {
+            MainActor.assumeIsolated { Outbox.shared.endHold() }  // iOS ruft das auf dem Hauptthread
+        }
+        guard holdTask != .invalid else { return }
+        UsageRecorder.shared.record("jarvis", "hintergrund: sende weiter", length: JarvisDelivery.unconfirmed(items).count)
+        holdWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                if AppModel.shared.isForeground || JarvisDelivery.unconfirmed(self.items).isEmpty { self.endHold(); return }
+            }
+        }
+    }
+
+    private func endHold() {
+        holdWatch?.cancel(); holdWatch = nil
+        guard holdTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(holdTask)
+        holdTask = .invalid
+    }
+
+    /// Hintergrundabruf: Wartet, bis keine Nachricht an Jarvis mehr unbestätigt ist, höchstens `max` Sekunden. Der
+    /// Sender läuft daneben und schickt sie über die kurze Verbindung des Abrufs.
+    func settleJarvis(max: Double) async {
+        let until = Date().addingTimeInterval(max)
+        while Date() < until, !Task.isCancelled, !JarvisDelivery.unconfirmed(items).isEmpty {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
     }
 
     private func set(_ id: String, _ f: (OutItem) -> OutItem) {
@@ -91,7 +214,7 @@ final class Outbox: ObservableObject {
             autoResend()
             // Fragen an Jarvis gehen im Hintergrund nur mit `ask_once` hinaus und nie zwei auf einmal (`JarvisOutbox.next`)
             guard let item = JarvisOutbox.next(items, foreground: model.isForeground, once: model.askOnce,
-                                               now: Date().timeIntervalSince1970, lastStart: jarvisStarted)
+                                               now: Date().timeIntervalSince1970, lastStart: jarvisStarted, lastTry: jarvisTried)
             else { waits = 0; try? await Task.sleep(nanoseconds: 700_000_000); continue }
             if model.state != .connected || model.isForeground == false {
                 if model.isForeground {
@@ -185,6 +308,7 @@ final class Outbox: ObservableObject {
             return
         }
         jarvisStarted = Date().timeIntervalSince1970
+        jarvisTried[item.id] = jarvisStarted
         set(item.id) { var c = $0; c.state = .sending; c.tries += 1; c.error = nil; return c }
         UsageRecorder.shared.record("jarvis", "postausgang gesendet", kind: item.voice ? "diktat" : "text", length: item.text.count)
         Task { await self.deliverJarvis(item.id) }
@@ -221,12 +345,13 @@ final class Outbox: ObservableObject {
             return
         }
         do {
-            let r = try await model.rpc("ask", .object(JarvisOutbox.params(item)), timeout: 300, onStatus: { o in
-                Task { @MainActor in
-                    if let label = JarvisAsk.statusLabel(o) { Outbox.shared.jarvisTaken[id] = label }
-                }
+            // jede Statuszeile ist eine Bestätigung: „am Rechner angekommen“, danach „Chief arbeitet daran“. Bleibt die
+            // erste 10 s aus, verbindet `askJarvis` neu und dieser Versuch endet; der nächste trägt dieselbe Kennung.
+            let r = try await model.askJarvis(JarvisOutbox.params(item), onStatus: { o in
+                Task { @MainActor in Outbox.shared.confirm(id, o) }
             })
             jarvisTaken[id] = nil
+            jarvisTried[id] = nil
             // inzwischen gelöscht (gibt es für eine laufende Nachricht nicht) oder schon beantwortet: nichts doppelt
             guard items.contains(where: { $0.id == id }) else { return }
             let turn = JarvisOutbox.turn(item, answer: r.str("text"), now: Date().timeIntervalSince1970)

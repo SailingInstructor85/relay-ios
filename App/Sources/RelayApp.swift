@@ -24,7 +24,7 @@ struct RelayApp: App {
                     if p == .active { AppHealth.shared.refresh() }
                     if p == .background {
                         model.questionPromptDue = true  // beim nächsten Öffnen das Blatt „Rückfrage jetzt“ prüfen
-                        BackgroundRefresh.schedule()
+                        BackgroundRefresh.schedule(soon: Outbox.shared.hasUnconfirmedJarvis)
                         if model.lockEnabled { model.locked = true }
                     }
                 }

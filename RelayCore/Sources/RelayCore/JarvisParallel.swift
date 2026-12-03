@@ -13,15 +13,13 @@ public enum RpcProgress: Equatable, Sendable {
 }
 
 /// Das Jarvis-Feld parallel (Martin, 25.11.2026: „ich will jetzt nicht einen Vorschlag machen und dann ne Minute
-/// warten“): Eine Frage sperrt das Feld nicht mehr. Sobald der Chief die Nachricht hat, steht das unter der Frage.
+/// warten“): Eine Frage sperrt das Feld nicht mehr. Sobald die Nachricht am Rechner ist und sobald der Chief sie hat,
+/// steht das unter der Frage.
 public enum JarvisAsk {
-    /// Was unter der Frage steht, sobald das Gateway meldet, dass die Nachricht angekommen ist (`status: taken`, mit
-    /// dem Namen dessen, der sie hat). nil bei jeder anderen Statuszeile.
-    public static func statusLabel(_ o: JSON) -> String? {
-        guard o.str("status") == "taken" else { return nil }
-        let name = o.str("name").trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(name.isEmpty ? "Jarvis" : name) hat es"
-    }
+    /// Was unter der Frage steht, sobald das Gateway etwas zu ihr meldet: „Am Rechner angekommen“ (`status:
+    /// received`), danach „Chief arbeitet daran“ (`status: taken`, mit dem Namen dessen, der sie hat). nil bei jeder
+    /// anderen Statuszeile. Siehe `JarvisDelivery`.
+    public static func statusLabel(_ o: JSON) -> String? { JarvisDelivery.label(o) }
 
     /// Wie viele Antworten noch ausstehen, als Hinweis über dem Feld; nil bei höchstens einer (die zeigt ihr eigener
     /// Fortschrittskreis).

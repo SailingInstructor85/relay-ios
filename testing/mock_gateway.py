@@ -302,7 +302,7 @@ def default_state():
             "profile": {"full_name": "Erika Mustermann", "first_name": "Erika", "last_name": "Mustermann", "city": "Musterstadt",
                         "postcode": "12345", "street": "Beispielweg", "house_number": "7", "country": "DE", "emails": ["erika@example.com"]},
             "config": {"overview": {"alias": "c1", "model": "haiku", "effort": "low"}, "poll_fallback_s": 15},
-            "vocab": [["klaut", "Claude"]], "dirs": [], "fired": [], "uploads": {}, "closed_keys": {}}
+            "vocab": [["klaut", "Claude"]], "dirs": [], "fired": [], "uploads": {}, "closed_keys": {}, "asked": {}, "asked_again": []}
 
 
 def load_state():
@@ -378,6 +378,10 @@ def find_session(key):
 
 class RpcError(Exception):
     pass
+
+
+class Swallowed(Exception):
+    """An rpc the mock takes without any answer or progress line: a link that is dead without the phone knowing."""
 
 
 WATCH = set()
@@ -788,7 +792,27 @@ def rpc_session_tokens(p):
 
 
 def rpc_ask(p, rid=None):
+    """`ack: true` -> the line `received` at once (the message is at the PC); `status: true` -> `taken` (the lead works
+    on it). A `client_id` seen before gets the first call's answer and both lines again, nothing is asked twice
+    (hello_ok's `ask_once`, `ask_ack`). Control file ask_silent: the next `ask` is swallowed (no line, no result), as
+    on a dead link; the phone then reconnects after 10 s and sends the same client_id again."""
     q = str(p.get("text", ""))
+    cid = p.get("client_id") if isinstance(p.get("client_id"), str) else ""
+    silent = os.path.join(CTL, "ask_silent")
+    if os.path.exists(silent):
+        try:
+            os.remove(silent)
+        except OSError:
+            pass
+        raise Swallowed()
+    if p.get("ack") and rid:
+        out({"type": "rpc_progress", "id": rid, "status": "received"})
+    known = load_state()["asked"].get(cid) if cid else None
+    if known is not None:  # sent again: the first call's answer, no second question
+        if p.get("status") and rid:
+            out({"type": "rpc_progress", "id": rid, "status": "taken", "handoff": "H-7", "name": "Chief"})
+        mutate(lambda st: st["asked_again"].append(cid))
+        return {"text": known, "sessions": [], "timing": {"total_ms": 5}}
     reply = f"Gern. Du hast gefragt: {q}\n\nIm Moment laufen vier Sitzungen: eine arbeitet, eine wartet auf dich. Soll ich etwas starten?"
     if "bericht" in q.lower():
         # a document handed over in the chat (JarvisFiles): a markdown link and a path in code marks that exist, one
@@ -796,7 +820,11 @@ def rpc_ask(p, rid=None):
         reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist der Bericht: [Bericht](~/workspace/webapp/docs/bericht.pdf). "
                  f"Das Diagramm dazu liegt unter `{W}/docs/diagramm.png`. Nicht mehr da ist `{W}/docs/fehlt.pdf`, "
                  f"und `~/.ssh/config.txt` bleibt am PC.")
+    if cid:
+        mutate(lambda st: st["asked"].__setitem__(cid, reply))
     if p.get("status") and rid:  # the lead has the message (only when asked for: older apps read `delta` from every line)
+        if p.get("ack") and "langsam" in q:
+            time.sleep(2.5)  # "Am Rechner angekommen" stays readable for a moment before the lead takes it
         out({"type": "rpc_progress", "id": rid, "status": "taken", "handoff": "H-7", "name": "Chief"})
         time.sleep(10 if "langsam" in q else 1.0)  # "langsam": a long answer, the field must stay free meanwhile
     if p.get("stream") and rid:
@@ -1319,6 +1347,8 @@ def handle_rpc(o):
         else:
             raise RpcError(f"unknown rpc {method!r}")
         out({"type": "rpc_result", "id": rid, "ok": True, "result": res})
+    except Swallowed:
+        log(f"rpc {method} swallowed")
     except RpcError as e:
         out({"type": "rpc_result", "id": rid, "ok": False, "error": str(e)})
     except Exception as e:  # noqa
@@ -1441,7 +1471,7 @@ def main():
     sess = current_sessions()
     st = load_state()
     out({"type": "hello_ok", "seq": st["seq"], "server_version": 2, "sessions": sess, "accounts": ACCOUNTS,
-         "config": {"avatars": {}, "voice": "local"}, "app": None})
+         "config": {"avatars": {}, "voice": "local", "ask_once": True, "ask_ack": True}, "app": None})
     threading.Thread(target=watcher, daemon=True).start()
     out({"type": "cloud_sessions", **cloud_payload()})
 

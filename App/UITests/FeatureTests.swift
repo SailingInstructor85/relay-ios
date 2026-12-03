@@ -378,18 +378,24 @@ final class InfoTests: RelayTestCase {
         shot("jarvis-abloesung-erbeten")
     }
 
-    /// Das Jarvis-Feld bleibt frei, während eine Antwort aussteht: „Chief hat es“ steht unter der Frage, die zweite
-    /// Nachricht geht sofort raus, und eine spätere Rückmeldung des Chiefs steht mit ihrem Thema im Chat.
+    /// Das Jarvis-Feld bleibt frei, während eine Antwort aussteht: Unter der Frage stehen die beiden Bestätigungen
+    /// („Am Rechner angekommen“, dann „Chief arbeitet daran“), die zweite Nachricht geht sofort raus, und eine
+    /// spätere Rückmeldung des Chiefs steht mit ihrem Thema im Chat.
     func test29_JarvisParallel() {
         launchConnected()
         mainMenu("Jarvis fragen")
         XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
         typeInto("jarvisInput", "Bitte langsam antworten")  // der Mock lässt sich damit 10 s Zeit
         tapID("jarvisSend")
-        XCTAssertTrue(mockReceived("ask", where: { ($0["text"] as? String) == "Bitte langsam antworten" && ($0["status"] as? Bool) == true }),
-                      "ask mit status: true fehlt")
-        XCTAssertTrue(id("jarvisTaken").waitForExistence(timeout: 5), "„Chief hat es“ steht nicht unter der Frage")
-        shot("jarvis-chief-hat-es")
+        XCTAssertTrue(mockReceived("ask", where: { ($0["text"] as? String) == "Bitte langsam antworten" && ($0["status"] as? Bool) == true
+                                                   && ($0["ack"] as? Bool) == true }),
+                      "ask mit status: true und ack: true fehlt")
+        XCTAssertTrue(id("jarvisTaken").waitForExistence(timeout: 5), "unter der Frage steht keine Bestätigung")
+        // die erste Bestätigung steht nur kurz da (der Mock lässt 2,5 s bis zur zweiten): weich geprüft
+        expect("Am Rechner angekommen", 2, soft: true)
+        shot("jarvis-am-rechner-angekommen")
+        XCTAssertTrue(has("Chief arbeitet daran", 8), "„Chief arbeitet daran“ steht nicht unter der Frage")
+        shot("jarvis-chief-arbeitet")
         // die Antwort steht noch aus, das Feld nimmt trotzdem die nächste Nachricht
         typeInto("jarvisInput", "Zweite Frage")
         tapID("jarvisSend")
@@ -456,6 +462,40 @@ final class InfoTests: RelayTestCase {
         XCTAssertEqual(asks.count, 1, "die Nachricht kam nicht genau einmal am Gateway an")
         XCTAssertFalse(has("Doch nicht", 1, exact: true), "die gelöschte Nachricht ist wieder da")
         XCTAssertFalse(id("jarvisWaiting").exists, "nach der Antwort wartet noch etwas")
+    }
+
+    /// Sicher zugestellt (Martin, 03.12.2026: „wie TCP mit Handshake“): Bestätigt der Rechner eine Nachricht nicht
+    /// (der Mock verschluckt das erste `ask` wie eine tote Verbindung), verbindet die App nach 10 s neu und schickt
+    /// dieselbe Nachricht unter derselben Kennung noch einmal. Ohne Zutun, ohne „Erneut senden“, und die Antwort
+    /// steht genau einmal im Verlauf.
+    func test34_JarvisResendsUntilConfirmed() {
+        let question = "Frage im Funkloch"
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        ctl("ask_silent")
+        typeInto("jarvisInput", question)
+        tapID("jarvisSend")
+        func asks() -> [[String: Any]] {
+            rpcLog().filter { ($0["method"] as? String) == "ask" }.compactMap { $0["params"] as? [String: Any] }
+                .filter { ($0["text"] as? String) == question }
+        }
+        XCTAssertTrue(mockReceived("ask", where: { ($0["text"] as? String) == question && ($0["ack"] as? Bool) == true }),
+                      "ask mit ack: true fehlt")
+        // keine Bestätigung: nach 10 s neu verbinden und noch einmal senden
+        let end = Date().addingTimeInterval(50)
+        while asks().count < 2 && Date() < end { Thread.sleep(forTimeInterval: 0.5) }
+        let sent = asks()
+        XCTAssertGreaterThanOrEqual(sent.count, 2, "die unbestätigte Nachricht ging nicht von selbst noch einmal hinaus")
+        XCTAssertEqual(Set(sent.map { ($0["client_id"] as? String) ?? "" }).count, 1, "die Wiederholung trägt nicht dieselbe Kennung")
+        XCTAssertFalse((sent.first?["client_id"] as? String ?? "").isEmpty, "die Nachricht trägt keine Kennung")
+        XCTAssertTrue(hasSelectableText("Du hast gefragt: " + question, 20) || has("Du hast gefragt: " + question, 2),
+                      "Antwort auf die wiederholte Nachricht fehlt")
+        settle(2)
+        shot("jarvis-von-selbst-erneut")
+        XCTAssertFalse(has("Erneut senden", 1, exact: true), "„Erneut senden“ steht da, obwohl die App selbst wiederholt")
+        XCTAssertFalse(id("jarvisWaiting").exists, "nach der Antwort wartet noch etwas")
+        XCTAssertFalse(has("Fehler:", 1), "die Nachricht endete als Fehler")
     }
 
     /// Der Verlauf bleibt beim Senden und bei neuer Antwort am Ende. Erst nach dem Hochscrollen erscheint der runde
