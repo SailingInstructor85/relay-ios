@@ -58,15 +58,15 @@ iPhone 16 Pro (iOS 17 oder neuer).
   startet eine neue dafür, die es dort ablegt, wo es hingehört (ein Bild zum Beispiel in der Notiz des Vorgangs).
   Lesen kann er die Datei selbst nicht. Seit 0.4.9 kennzeichnet die App einen solchen Upload beim Senden (`upload: true`), damit das
   Gateway ihn als eigenen Vorgang führt, auch wenn gerade eine Rückfrage offen ist. Eine offene Rückfrage beantwortet nur, was du ohne
-  Anhang tippst oder sprichst. Das greift erst, wenn auch das Gateway das Kennzeichen auswertet (Stand 26.11.2026: Patch liegt bereit,
+  Anhang tippst oder sprichst. Das Gateway wertet das Kennzeichen seit dem 03.12.2026 aus (an dem Tag eingespielt,
   `docs/nachtlog.md`).
 - **Jarvis-Feld parallel (seit 0.4.10):** Eine Frage sperrt das Feld nicht mehr. Während eine Antwort aussteht, geht die
-  nächste Nachricht sofort raus, jede Antwort landet bei ihrer Frage. Sobald die Nachricht am PC angekommen ist, steht
-  „Chief hat es“ unter der Frage. Ergebnisse, die der Chief später von sich aus meldet, stehen mit ihrem Thema als
+  nächste Nachricht sofort raus, jede Antwort landet bei ihrer Frage. Unter der Frage steht, wie weit sie ist: erst
+  „Am Rechner angekommen“, dann „Chief arbeitet daran“ (bis 0.4.18 „Chief hat es“). Ergebnisse, die der Chief später von sich aus meldet, stehen mit ihrem Thema als
   Überschrift im Chat und werden mit „Antworten vorlesen“ gelesen; ist der Chat zu, kommt eine Mitteilung, die Jarvis
   öffnet. Im Jarvis-Menü steht „Chief ablösen“: Der Chief schreibt seine Notizen, danach beginnt am PC eine frische
-  Sitzung (nicht, solange bei ihm Hintergrundarbeit läuft). Sofort wirkt das freie Feld. Statuszeile, Rückmeldungen und
-  Ablösung brauchen die Gateway-Ergänzung (Stand 26.11.2026: Patch liegt bereit, `docs/nachtlog.md` und
+  Sitzung (nicht, solange bei ihm Hintergrundarbeit läuft). Statuszeile, Rückmeldungen und Ablösung brauchen die
+  Gateway-Ergänzung vom 26.11.2026. Sie ist seit dem 03.12.2026 eingespielt (`docs/nachtlog.md` und
   `docs/jarvis-kontext.md`).
 - **Jarvis ohne Verbindung (seit 0.4.13):** Was du im Jarvis-Feld oder in der Eingabeleiste auf „Heute“ tippst oder
   einsprichst, während der PC nicht erreichbar ist, geht nicht mehr verloren. Die Nachricht steht grau im Verlauf mit
@@ -74,12 +74,27 @@ iPhone 16 Pro (iOS 17 oder neuer).
   an Jarvis, sobald die Verbindung steht, mehrere in der Reihenfolge, in der du sie geschrieben hast. Die Antwort steht
   danach im Verlauf. War die Frage eingesprochen und ist Relay gerade offen, liest Jarvis sie vor, sonst kommt eine
   Mitteilung. Angehängte Fotos und Dokumente warten mit und werden erst dann hochgeladen. Ein Tipp auf eine wartende
-  Nachricht bietet „Jetzt senden“, „Bearbeiten“ und „Löschen“. Reißt die Verbindung ab, während Jarvis schon an der
-  Antwort arbeitet, bleibt die Nachricht mit „Erneut senden“ stehen: Die App weiß dann nicht, ob sie am PC angekommen
-  ist, und schickt sie nicht ungefragt ein zweites Mal. Mit der Gateway-Ergänzung vom 26.11.2026 (`ask` wertet die
-  Kennung der Nachricht aus, `docs/nachtlog.md`) sendet die App auch in diesem Fall von selbst erneut, ohne dass etwas
-  doppelt ausgelöst wird. Im Hintergrund sendet die App wartende Fragen erst mit dieser Ergänzung, sonst beim nächsten
-  Öffnen.
+  Nachricht bietet „Jetzt senden“, „Bearbeiten“ und „Löschen“. Wie die App danach sicherstellt, dass die Nachricht ankommt,
+  steht im nächsten Punkt.
+- **Jarvis: sicher zugestellt (seit 0.4.19):** Was du im Jarvis-Feld tippst oder einsprichst, liegt vom Absenden an
+  auf dem iPhone auf Platte und bleibt dort, bis die Antwort da ist. Der Rechner bestätigt jede Nachricht zweimal,
+  beides steht unter der Nachricht: „Am Rechner angekommen“ und danach „Chief arbeitet daran“. Kommt die erste
+  Bestätigung nicht innerhalb von 10 Sekunden, hält die App die Verbindung für tot, verbindet neu und schickt
+  dieselbe Nachricht noch einmal, etwa alle 10 Sekunden, bis sie bestätigt ist. Ohne Netz wartet sie auf das Netz
+  („wartet auf Netz“). „Erneut senden“ musst du dafür nicht mehr tippen. Jede Nachricht trägt eine Kennung, an der
+  der Rechner Wiederholungen erkennt: Der Chief bekommt sie genau einmal, auch wenn das Gateway zwischendurch neu
+  startet. Ist die Nachricht bestätigt und reißt die Verbindung danach, steht dort „Am Rechner angekommen. Die
+  Antwort kommt, sobald die Verbindung steht.“, und die App holt nur noch die Antwort ab. „Erneut senden“ gibt es
+  nur noch, wenn der Rechner eine Nachricht ausdrücklich ablehnt, oder an einem älteren Gateway ohne diese
+  Bestätigung.
+  Im Hintergrund: Verlässt du Relay, während etwas unbestätigt ist, sendet die App in der Nachlaufzeit weiter, die
+  iOS gewährt (rund 30 Sekunden), und bittet iOS um einen baldigen Hintergrundabruf. Wann iOS den gewährt, bestimmt
+  iOS (oft erst nach Minuten bis Stunden). Grenzen von iOS: Eine angehaltene App kann nicht senden, und eine App,
+  die du im App-Umschalter wegwischst, startet iOS im Hintergrund gar nicht mehr. Relay spricht den PC über SSH an,
+  dafür gibt es bei iOS keinen Hintergrund-Upload wie für Web-Adressen. Der nächstbeste Weg ist gebaut: Ist nach
+  rund 90 Sekunden im Hintergrund noch etwas unbestätigt, kommt die Mitteilung „Nachricht an Jarvis wartet noch“.
+  Ein Tipp öffnet Relay, und die Nachricht geht von selbst hinaus. Die Mitteilung kommt auch, wenn die App
+  inzwischen geschlossen ist. Bestätigt der Rechner vorher, kommt sie nicht.
 - **Alle Sitzungen beenden** (Menü der Sitzungsliste): Jede gewählte Sitzung schreibt ihren Eintrag ins Agenten-Log
   der Daily Note und ihre Übergabe, dann beendet das Gateway sie. Sitzungen mit offener Auswahl oder Freigabe am PC
   bleiben mit Grund offen. Das Gateway schickt Nachrichten mit getrenntem Enter und prüft, ob das Eingabefeld am PC

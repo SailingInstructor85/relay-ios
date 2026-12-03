@@ -46,13 +46,13 @@ Zuruf:
 - Vertrag: `jarvis_context` → `{"lead": "<Name>", "hand_over": true, "asked_at"?: <Zeit>}`, `jarvis_reset` →
   `{"lead": "<Name>", "asked": true|false}` (`false`: Es gibt gar keine Sitzung). Ohne `hand_over` in der Antwort
   zeigt die App den Menüpunkt nicht.
-- Stand 26.11.2026: Die App-Seite ist fertig, der Gateway-Teil liegt als geprüfter Patch bereit und ist noch nicht
-  eingespielt (`docs/nachtlog.md`, Nachtbau 26. November 2026, 08:30).
+- Stand 03.12.2026: App-Seite fertig, der Gateway-Teil (Patch vom Nachtbau 26. November 2026, 08:30) ist seit dem
+  03.12.2026 eingespielt (`docs/nachtlog.md`, Nachtbau 3. Dezember 2026). Am iPhone noch nicht ausprobiert.
 
 Technik: RelayCore `JarvisContext.lead`, `leadLabel`, `handOverNotice`, App `JarvisView.swift` (`handOver`),
 `AppModel+Voice.swift` (`jarvisInfo`).
 
-## Ablösung fest um 04:00 (Gateway, Stand 26.11.2026: Patch liegt bereit)
+## Ablösung fest um 04:00 (Gateway, Patch vom 26.11.2026, eingespielt am 03.12.2026)
 
 Martin, 25.11.2026: „Drei passt einfach fest um 4:00 Uhr.“ Bisher beginnt die frische Chief-Sitzung träge, erst mit
 der ersten Nachricht nach 04:00. Morgens wartet die erste Nachricht dann, bis die neue Sitzung gestartet ist und ihre

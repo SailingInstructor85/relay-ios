@@ -2,6 +2,25 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.19 (2026-12-03)
+
+**Neu**
+- Nachrichten an Jarvis kommen sicher an. Unter jeder Nachricht steht jetzt, wie weit sie ist: erst „Am Rechner angekommen“, dann „Chief arbeitet daran“.
+- Bestätigt der Rechner eine Nachricht nicht innerhalb von 10 Sekunden, verbindet Relay neu und schickt sie von selbst noch einmal, etwa alle 10 Sekunden, bis sie angekommen ist. Ohne Netz wartet Relay auf das Netz. „Erneut senden“ musst du dafür nicht mehr tippen.
+- Nichts kommt doppelt an: Der Rechner erkennt eine wiederholte Nachricht und gibt sie dem Chief nur einmal, auch wenn er zwischendurch neu startet.
+- Verlässt du Relay, während eine Nachricht noch nicht angekommen ist, sendet Relay rund 30 Sekunden im Hintergrund weiter. Ist sie nach etwa 90 Sekunden immer noch nicht angekommen, erinnert dich die Mitteilung „Nachricht an Jarvis wartet noch“. Ein Tipp öffnet Relay, und die Nachricht geht von selbst raus.
+
+**Geändert**
+- „Chief hat es“ heißt jetzt „Chief arbeitet daran“.
+- Ist eine Nachricht angekommen und reißt danach die Verbindung, steht dort „Am Rechner angekommen. Die Antwort kommt, sobald die Verbindung steht.“ Relay holt dann nur noch die Antwort ab.
+- Wartet eine Nachricht an Jarvis, versucht Relay die Verbindung zum PC spätestens alle 10 Sekunden neu statt in immer längeren Abständen.
+
+**Behoben**
+- Eine Nachricht an Jarvis ging verloren, wenn Relay beendet wurde, während die Antwort noch ausstand. Sie liegt jetzt vom Absenden an auf dem iPhone und geht nach dem nächsten Öffnen von selbst wieder raus.
+- Nachrichten kamen beim Chief manchmal doppelt an, wenn nach einem Verbindungsabriss „Erneut senden“ getippt wurde.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Grenzen von iOS: Eine geschlossene oder vom System angehaltene App kann nicht senden. Die Nachricht geht dann raus, sobald du Relay wieder öffnest, die Mitteilung erinnert daran. „Erneut senden“ steht nur noch da, wenn der Rechner eine Nachricht ausdrücklich ablehnt.
+
 ## 0.4.18 (2026-12-02)
 
 **Neu**
