@@ -839,10 +839,8 @@ struct JarvisView: View {
         // die Frage sperrt das Feld nicht: Während die Antwort aussteht, geht die nächste Nachricht sofort raus
         pending += 1; defer { pending -= 1 }
         notice = nil
-        // `ref` wie bei Antworten aus dem Postausgang: Kommt dieselbe Antwort nach einem Absturz noch einmal über
-        // den Postausgang, steht sie nicht doppelt im Verlauf (`JarvisSay.adding`)
         let tid = UUID()
-        let turn = Turn(id: tid, q: shown ?? q, a: "", done: false, voice: byVoice, ref: JarvisOutbox.ref(tid.uuidString))
+        let turn = Turn(id: tid, q: shown ?? q, a: "", done: false, voice: byVoice)
         turns.append(turn)
         Outbox.shared.beginDirect(id: tid.uuidString, text: q, voice: byVoice, shown: shown, upload: upload)
         let speak = byVoice && speakAnswers
@@ -919,7 +917,11 @@ struct JarvisView: View {
                 return false
             }
         }
-        edit(tid) { $0.done = true }
+        // `ref` wie bei Antworten aus dem Postausgang, aber erst mit der fertigen Antwort: Kommt dieselbe Antwort nach
+        // einem Absturz noch einmal über den Postausgang, steht sie nicht doppelt im Verlauf (`JarvisSay.adding`).
+        // Ein noch offener Zug trägt keine Kennung; sonst hielte ein Zwischenstand im Speicher (eine parallele Frage
+        // wurde fertig) die spätere Antwort aus dem Postausgang für eine Dublette.
+        edit(tid) { $0.done = true; $0.ref = JarvisOutbox.ref(tid.uuidString) }
         persist()
         // erst jetzt, mit der Antwort auf Platte, verlässt die Nachricht den Postausgang
         Outbox.shared.endDirect(tid.uuidString)
