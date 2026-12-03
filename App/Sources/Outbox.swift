@@ -36,6 +36,10 @@ final class Outbox: ObservableObject {
         guard !started else { return }
         started = true
         if let u = Self.url, let d = try? Data(contentsOf: u) { items = OutboxLogic.restored(OutboxLogic.decode(d)) + items }
+        // eine Erinnerung aus dem letzten Lauf der App: Im Vordergrund ist sie überholt (der Sender läuft gleich). Hat
+        // iOS die App im Hintergrund gestartet, bleibt sie passend zu dem, was noch unbestätigt ist.
+        if UIApplication.shared.applicationState == .background { syncReminder() }
+        else { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [JarvisDelivery.reminderId]) }
         Task { await worker() }
     }
 
@@ -154,6 +158,7 @@ final class Outbox: ObservableObject {
 
     /// Plant die Erinnerung, plant sie um oder nimmt sie zurück, passend zu dem, was noch unbestätigt ist.
     private func syncReminder() {
+        guard !UITestMode.active else { return }  // im UI-Test keine Mitteilung, die später über die Oberfläche fällt
         let open = JarvisDelivery.unconfirmed(items)
         guard open.count != reminded else { return }
         reminded = open.count
