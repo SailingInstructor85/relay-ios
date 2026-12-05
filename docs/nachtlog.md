@@ -1355,7 +1355,7 @@ Gateway (Kopie unter `/home/martin/.local/state/agents/relay-nachtbau/gateway-sm
 c6e2d45 plus Patch):
 - Patch `/home/martin/.local/state/agents/relay-nachtbau/gateway-smarthome-2026-12-05/gateway-smarthome-licht-heizung.patch`.
   Neu `smarthome_light.py` (Hue CLIP v2) und `smarthome_heating.py` (Fritzbox AHA), `smart_home` verteilt nach
-  `device`. `PROTOCOL.md` und `config.example.yaml` ergänzt, 22 neue Tests mit nachgebauter Bridge und Fritzbox.
+  `device`. `PROTOCOL.md` und `config.example.yaml` ergänzt, 17 neue Tests mit nachgebauter Bridge und Fritzbox.
 - Licht: Stimmungen sind Listen von Schritten in der Konfiguration, spätere Schritte gewinnen. Vor dem Schreiben
   liest das Gateway alle Lampen (Fähigkeiten, Bereich der Farbtemperatur), schreibt je Lampe nur, was sie kann, und
   liest danach erneut. Die Antwort nennt „x von y Lampen bestätigt“ und jede Lampe, bei der es nicht passt. Geschrieben
