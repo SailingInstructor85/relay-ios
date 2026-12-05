@@ -178,6 +178,7 @@ final class SigningTests: XCTestCase {
     func testUpdateHintNamesPullToRefresh() {
         XCTAssertTrue(AppUpdate.hint.hasPrefix("Aktualisieren geht nur im WLAN mit LocalDevVPN."))
         XCTAssertTrue(AppUpdate.hint.contains("nach unten"))
+        XCTAssertTrue(AppUpdate.hint.contains("„Update“ tippen"))
     }
 
     func testReminderTextsCarryTheSource() {
@@ -271,6 +272,10 @@ final class SigningTests: XCTestCase {
         XCTAssertTrue(UpdatePrompt.message.contains("nach unten ziehen"))
         XCTAssertTrue(UpdatePrompt.message.hasPrefix("Relay schaltet LocalDevVPN ein und öffnet dann SideStore."))
         XCTAssertTrue(UpdatePrompt.message.contains("WLAN"))
+        // Der Fall vom 05.12.2026: SideStore zeigt das Update erst nach dem Herunterziehen, das muss im Text stehen.
+        XCTAssertTrue(UpdatePrompt.message.contains("Von selbst startet das Update in SideStore nicht."))
+        XCTAssertTrue(UpdatePrompt.message.contains("„Update“ tippen"))
+        XCTAssertTrue(UpdatePrompt.message.contains("Tailscale wieder verbinden"))
         XCTAssertEqual(UpdatePrompt.updateLabel, "Aktualisieren")
         XCTAssertEqual(UpdatePrompt.laterLabel, "Später")
     }
@@ -298,5 +303,16 @@ final class SigningTests: XCTestCase {
         // Nichts ging auf.
         XCTAssertEqual(UpdateRoute.note(opened: false, index: 1), UpdateRoute.failed)
         XCTAssertTrue(UpdateRoute.failed.contains("von hier öffnen"))
+    }
+
+    /// Die Schritte in SideStore als Mitteilung, weil das Pop-up beim Wechsel nach SideStore verschwindet.
+    func testUpdateGuideTexts() {
+        XCTAssertEqual(UpdateGuide.id, "update-anleitung")
+        XCTAssertEqual(UpdateGuide.title("0.4.20"), "Relay 0.4.20 installieren")
+        XCTAssertEqual(UpdateGuide.title(nil), "Relay aktualisieren")
+        XCTAssertEqual(UpdateGuide.title(""), "Relay aktualisieren")
+        XCTAssertTrue(UpdateGuide.body.contains("„My Apps“ einmal nach unten ziehen"))
+        XCTAssertTrue(UpdateGuide.body.contains("„Update“ tippen"))
+        XCTAssertGreaterThan(UpdateGuide.delay, 1, "LocalDevVPN springt erst nach einer Sekunde weiter")
     }
 }

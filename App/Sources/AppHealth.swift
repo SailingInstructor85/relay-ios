@@ -82,6 +82,7 @@ final class AppHealth: ObservableObject {
     func refresh() {
         guard started else { return }
         scheduleReminders()
+        clearGuide()
         offerPrompt()
         Task { await checkUpdate() }
     }
@@ -185,11 +186,30 @@ final class AppHealth: ObservableObject {
         if let note = UpdateRoute.note(opened: opened, index: index) { storeNote = note }
         if opened {
             UsageRecorder.shared.record("app", "update-weg", detail: steps[index].name)
+            scheduleGuide()
         } else if index + 1 < steps.count {
             openUpdateStep(index + 1)
         } else {
             UsageRecorder.shared.record("app", "update-weg", detail: "nichts geöffnet")
         }
+    }
+
+    /// Die Schritte in SideStore als Mitteilung (RelayCore `UpdateGuide`): Das Pop-up ist weg, sobald SideStore vorn ist.
+    private func scheduleGuide() {
+        guard !UITestMode.active else { return }
+        let c = UNMutableNotificationContent()
+        c.title = UpdateGuide.title(update)
+        c.body = UpdateGuide.body
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: UpdateGuide.delay, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UpdateGuide.id, content: c, trigger: trigger))
+    }
+
+    /// Zurück in Relay: Die Anleitung für SideStore hat hier nichts mehr zu suchen.
+    private func clearGuide() {
+        guard !UITestMode.active else { return }
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [UpdateGuide.id])
+        center.removeDeliveredNotifications(withIdentifiers: [UpdateGuide.id])
     }
 
     func openStore() {

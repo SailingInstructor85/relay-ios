@@ -182,7 +182,7 @@ public enum AppUpdate {
     /// iOS-Hintergrundabruf, nicht bei „Refresh All“ aus dem Kurzbefehl (SideStore develop 4f3d18d:
     /// `MyAppsViewController.checkForUpdates`, `NewsViewController.updateSources`, `AppDelegate.performBackgroundFetch`).
     /// Ohne das zeigt SideStore „No Updates Available“, obwohl die Quelle neuer ist (01.12.2026).
-    public static let hint = "Aktualisieren geht nur im WLAN mit LocalDevVPN. Zeigt SideStore „No Updates Available“, zieh unter „My Apps“ einmal nach unten."
+    public static let hint = "Aktualisieren geht nur im WLAN mit LocalDevVPN. Relay schaltet LocalDevVPN ein und öffnet SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen."
     public static let storeFailed = "SideStore ließ sich von hier nicht öffnen. Öffne es bitte von Hand."
     /// Höchstens so oft wird die Quelle geladen.
     public static let checkEvery: TimeInterval = 6 * 3600
@@ -265,20 +265,45 @@ public enum UpdateRoute {
     }
 }
 
+/// Mitteilung mit den Schritten in SideStore (2026-12-06). Sie erscheint ein paar Sekunden nach „Aktualisieren“ als
+/// Banner über SideStore, weil der Text des Pop-ups dann schon weg ist. Kommt Relay wieder nach vorn, wird sie entfernt.
+public enum UpdateGuide {
+    public static let id = "update-anleitung"
+    /// LocalDevVPN springt nach einer Sekunde weiter, danach soll das Banner über SideStore stehen.
+    public static let delay: TimeInterval = 4
+    public static func title(_ version: String?) -> String {
+        guard let version, !version.isEmpty else { return "Relay aktualisieren" }
+        return "Relay \(version) installieren"
+    }
+    public static let body = "In SideStore: unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Scheitert es, prüf WLAN und LocalDevVPN."
+}
+
 /// Pop-up beim Öffnen der App, wenn in der Quelle eine neuere Version liegt (2026-12-02).
 ///
 /// Je Version fragt Relay einmal. Nach einer Antwort („Aktualisieren“ oder „Später“) ist für diese Version 24 Stunden
 /// Ruhe, eine noch neuere Version fragt sofort wieder. Die Zeile unter „Mehr“ und in den Einstellungen bleibt davon
 /// unberührt. „Aktualisieren“ geht über `UpdateRoute` (LocalDevVPN ein, dann SideStore). In SideStore selbst ist das
-/// Ziel nur `sidestore://`: Einen Link auf „My Apps“ hat SideStore nicht (develop 4f3d18d,
-/// `URLHandler.swift`), und `sidestore://install?url=` ist am Gerät noch nicht darauf geprüft, ob die Daten der App
-/// (SSH-Schlüssel) dabei bleiben.
+/// Ziel nur `sidestore://`. Stand SideStore develop 2436049 (06.12.2026), `SideStore/DeepLinks/URLHandler.swift`: Es gibt
+/// nur `install`, `source`, `pairing`, `certificate` und `appBackupResponse`. Einen Link auf „My Apps“, zum Neuladen
+/// der Quellen oder zum Update einer installierten App gibt es nicht, und der einzige App-Intent ist „Refresh All
+/// Apps“ (erneuert nur, lädt keine Quellen). `sidestore://install?url=<IPA>` wechselt nach „My Apps“, fragt „Do you
+/// want to continue?“ und spielt die IPA dann als von Hand geladene App ein (`MyAppsViewController.importApp`,
+/// `sideloadApp`, `AppManager.install(.url)` mit `storeApp: nil`). Ob das bei Martins SideStore-Version die vorhandene
+/// App samt Daten (SSH-Schlüssel) und die Bindung an die Quelle behält, ist am Gerät nicht geprüft; der Link ist
+/// deshalb weiter nicht eingebaut. Er ginge auch nicht zusammen mit `UpdateRoute`, weil LocalDevVPN beim Rücksprung
+/// nur `sidestore://` öffnet.
+///
+/// Fall vom 05.12.2026 (0.4.20 gemeldet, SideStore blieb auf 0.4.19): Relay 0.4.19 hat nach „Aktualisieren“ nur
+/// `sidestore://` geöffnet (Nutzungsprotokoll `update-popup aktualisieren`, `sidestore öffnen`). SideStore lädt die
+/// Quelle dabei nicht neu, das Update erscheint erst nach dem Herunterziehen in „My Apps“.
 public enum UpdatePrompt {
     /// So lange bleibt das Pop-up nach einer Antwort für dieselbe Version aus.
     public static let snooze: TimeInterval = 24 * 3600
     public static let updateLabel = "Aktualisieren"
     public static let laterLabel = "Später"
-    public static let message = "Relay schaltet LocalDevVPN ein und öffnet dann SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Nur im WLAN mit LocalDevVPN."
+    /// Der Text verschwindet mit dem Tipp auf „Aktualisieren“. Die Schritte in SideStore kommen deshalb zusätzlich als
+    /// Mitteilung (`UpdateGuide`), sobald SideStore vorn ist.
+    public static let message = "Relay schaltet LocalDevVPN ein und öffnet dann SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Von selbst startet das Update in SideStore nicht. Nur im WLAN. LocalDevVPN löst Tailscale ab, danach Tailscale wieder verbinden."
 
     public static func title(_ version: String) -> String { "Neue Version \(version), jetzt aktualisieren?" }
 
