@@ -917,9 +917,47 @@ LIGHT_SCENES = {
 LIGHT_LAMPS = {"wohnzimmer": 7, "kueche": 2, "bad": 2, "alle": 14}
 
 
+def _heating_rooms(soll):
+    """Wohnzimmer mit zwei Reglern, Badezimmer mit einem (anfangs aus); `soll`: Raum → Grad."""
+    def dev(name, ist, room):
+        t = soll.get(room)
+        return {"name": name, "ist": ist, "soll": t, "mode": "temp" if t is not None else "off", "present": True, "note": ""}
+    return [{"id": "wohnzimmer", "name": "Wohnzimmer", "devices": [dev("WZ Klein", 21.5, "wohnzimmer"), dev("WZ groß", 21.5, "wohnzimmer")]},
+            {"id": "bad", "name": "Badezimmer", "devices": [dev("Badezimmer", 19.0, "bad")]}]
+
+
+def rpc_smart_home_heating(p):
+    """Heizung wie am Gateway: status liefert die Räume, set nimmt 8 bis 28 Grad in halben Schritten."""
+    action = p.get("action")
+    if action == "status":
+        return {"ok": True, "text": "", "rooms": _heating_rooms(load_state().get("heating", {"wohnzimmer": 21.0, "bad": None}))}
+    if action != "set":
+        raise RpcError("bad action")
+    room, temp = p.get("room"), p.get("temp")
+    if room not in ("wohnzimmer", "bad"):
+        raise RpcError("bad room")
+    if isinstance(temp, bool) or not isinstance(temp, (int, float)) or not 8 <= temp <= 28 or temp * 2 != int(temp * 2):
+        raise RpcError("bad temp")
+
+    def f(st):
+        st["sent"].append({"smart_home": p})
+        soll = st.setdefault("heating", {"wohnzimmer": 21.0, "bad": None})
+        soll[room] = float(temp)
+        return dict(soll)
+    soll = mutate(f)
+    name = "Wohnzimmer" if room == "wohnzimmer" else "Badezimmer"
+    whom = " (WZ Klein, WZ groß)" if room == "wohnzimmer" else ""
+    grad = f"{temp:.1f}".replace(".", ",")
+    return {"ok": True, "rooms": _heating_rooms(soll),
+            "text": f"{name}: {grad} °C an die Fritzbox gesendet{whom}.\n"
+                    "Die Regler übernehmen das beim nächsten Funkkontakt, das dauert bis zu 15 Minuten."}
+
+
 def rpc_smart_home(p):
-    """Fest hinterlegte Aktionen für Fernseher und Licht; alles andere wird abgelehnt."""
+    """Fest hinterlegte Aktionen für Fernseher, Licht und Heizung; alles andere wird abgelehnt."""
     device, action = p.get("device"), p.get("action")
+    if device == "heating":
+        return rpc_smart_home_heating(p)
     if device == "light":
         room, _, scene = str(action).partition(".")
         if scene not in LIGHT_SCENES.get(room, ()):

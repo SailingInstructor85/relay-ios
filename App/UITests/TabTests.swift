@@ -253,6 +253,42 @@ final class TabTests: RelayTestCase {
         shot("smarthome-licht-fehler")
     }
 
+    /// Heizung steht zwischen Licht und Fernseher: Die Werte kommen beim Öffnen von der Fritzbox. Plus schickt ein
+    /// halbes Grad mehr für den Raum, die Rückmeldung sagt „an die Fritzbox gesendet“ und nennt die Wartezeit des
+    /// Reglers. Das Badezimmer steht auf „aus“: Ein Tipp auf den Sollwert öffnet die Auswahl, „Senden“ schickt 20 Grad.
+    func test17_SmartHomeHeizung() {
+        launchConnected()
+        showTab(Self.tabMore)
+        tap("Smart Home", 5)
+        XCTAssertTrue(mockReceived("smart_home", where: { ($0["device"] as? String) == "heating" && ($0["action"] as? String) == "status" }),
+                      "Heizung beim Öffnen nicht abgefragt")
+        XCTAssertTrue(reveal("Badezimmer"), "Abschnitt Heizung nicht erreichbar")
+        expect("21,0 °C", 6)
+        expect("Ist 21,5 °C", 3)
+        expect("Ist 19,0 °C", 3)
+        shot("smarthome-heizung")
+        tapID("smartHome.heating.wohnzimmer.plus")
+        XCTAssertTrue(mockReceived("smart_home", where: { p in
+            (p["action"] as? String) == "set" && (p["room"] as? String) == "wohnzimmer" && (p["temp"] as? Double) == 21.5
+        }), "Sollwert 21,5 für das Wohnzimmer nicht gesendet")
+        expect("Wohnzimmer: 21,5 °C an die Fritzbox gesendet", 6)
+        expect("bis zu 15 Minuten", 3)
+        XCTAssertEqual(id("smartHome.heating.wohnzimmer.soll").label, "Sollwert Wohnzimmer 21,5 °C")
+        shot("smarthome-heizung-gesendet")
+        // Badezimmer ist aus: Plus und Minus sind grau, der Sollwert lässt sich direkt wählen
+        XCTAssertEqual(id("smartHome.heating.bad.soll").label, "Sollwert Badezimmer aus")
+        XCTAssertFalse(id("smartHome.heating.bad.plus").isEnabled, "Plus beim ausgeschalteten Regler aktiv")
+        tapID("smartHome.heating.bad.soll")
+        expect("Sollwert Badezimmer", 4)
+        shot("smarthome-heizung-auswahl")
+        tapID("smartHome.heating.send")
+        XCTAssertTrue(mockReceived("smart_home", where: { p in
+            (p["action"] as? String) == "set" && (p["room"] as? String) == "bad" && (p["temp"] as? Double) == 20
+        }), "Sollwert 20 für das Badezimmer nicht gesendet")
+        expect("Badezimmer: 20,0 °C an die Fritzbox gesendet", 6)
+        XCTAssertEqual(id("smartHome.heating.bad.soll").label, "Sollwert Badezimmer 20,0 °C")
+    }
+
     /// Signatur läuft in zweieinhalb Tagen ab (künstliches Datum): Der Hinweis steht oben in der App und nennt das WLAN.
     /// Dazu liegt in der Quelle eine neuere Version: „Mehr“ zeigt die Zeile mit „SideStore öffnen“ und den Satz zum WLAN.
     /// In den Einstellungen steht das Ablaufdatum, und es geht mit dem Nutzungsprotokoll an den PC.
