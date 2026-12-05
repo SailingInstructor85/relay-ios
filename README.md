@@ -259,14 +259,26 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
 6. **Ablauf und Updates im Blick (seit 0.4.14):** Relay liest das Ablaufdatum der eigenen Signatur und zeigt es unter
    „Mehr“ (ganz unten bei der Version) und in den Einstellungen im Abschnitt „App und Signatur“. Ab drei Tagen Rest
    steht ein Hinweis oben in der App, dazu kommen Mitteilungen 72, 48 und 24 Stunden vor Ablauf. Liegt in der Quelle
-   aus Punkt 4 eine neuere Version, steht oben in „Mehr“ die Zeile „Update x.y.z verfügbar“ mit „SideStore öffnen“.
+   aus Punkt 4 eine neuere Version, steht oben in „Mehr“ die Zeile „Update x.y.z verfügbar“ mit „Aktualisieren“.
    Relay prüft das beim Öffnen, höchstens alle sechs Stunden. Seit 0.4.18 fragt Relay beim Öffnen zusätzlich mit
-   einem Pop-up „Neue Version x.y.z, jetzt aktualisieren?“. „Aktualisieren“ öffnet SideStore (dort unter „My Apps“
-   einmal nach unten ziehen, dann „Update“ tippen), „Später“ schließt die Frage. Je Version fragt Relay einmal,
-   nach einer Antwort frühestens nach 24 Stunden wieder, bei einer noch neueren Version sofort. Dieselbe Zeile steht
-   auch in den Einstellungen im Abschnitt „Status“. Relay kann SideStore nur öffnen: Einen Link direkt auf „My Apps“
-   gibt es dort nicht, und der Installationslink `sidestore://install?url=` ist bewusst nicht eingebaut, solange
-   nicht am Gerät geprüft ist, ob dabei die Daten der App (SSH-Schlüssel) erhalten bleiben. Das Ablaufdatum geht außerdem mit dem Nutzungsprotokoll
+   einem Pop-up „Neue Version x.y.z, jetzt aktualisieren?“. „Später“ schließt die Frage. Je Version fragt Relay
+   einmal, nach einer Antwort frühestens nach 24 Stunden wieder, bei einer noch neueren Version sofort. Dieselbe
+   Zeile steht auch in den Einstellungen im Abschnitt „Status“.
+   **„Aktualisieren“ seit 0.4.22:** Relay schaltet LocalDevVPN ein und öffnet dann SideStore. Dafür ruft Relay den
+   Link `localdevvpn://enable?scheme=sidestore` auf: LocalDevVPN startet den Tunnel und öffnet eine Sekunde später
+   SideStore (URL-Schema von LocalDevVPN, im Quellcode seit Version 1.1.5 vom 18.12.2025). Einzurichten ist nichts,
+   ein Kurzbefehl ist nicht nötig. Lässt sich LocalDevVPN so nicht aufrufen, öffnet Relay wie bisher nur SideStore
+   und sagt unter „Mehr“, dass das VPN von Hand an muss. In SideStore bleiben zwei Handgriffe: unter „My Apps“
+   einmal nach unten ziehen, dann bei Relay „Update“ tippen. Diese Schritte zeigt Relay ein paar Sekunden nach dem
+   Tipp noch einmal als Mitteilung über SideStore. iOS lässt nur ein VPN zu: LocalDevVPN löst Tailscale ab, nach
+   dem Update also Tailscale wieder verbinden (Knopf „Tailscale verbinden“ in Relay). Das Ganze geht nur im WLAN.
+   **Warum das Update nicht von selbst startet:** SideStore lädt seine Quellen nur beim Herunterziehen in „My Apps“,
+   beim Öffnen von „News“ und im Hintergrundabruf. Einen Link, der die Quellen neu lädt oder das Update einer
+   installierten App anstößt, hat SideStore nicht (Links gibt es nur für `install`, `source`, `pairing`,
+   `certificate` und `appBackupResponse`, Stand SideStore develop vom 06.12.2026). Der Installationslink
+   `sidestore://install?url=` fragt in SideStore nach und spielt die IPA dann wie eine von Hand geladene Datei ein.
+   Er ist bewusst nicht eingebaut, solange nicht am Gerät geprüft ist, ob dabei die Daten der App (SSH-Schlüssel)
+   und die Bindung an die Quelle erhalten bleiben. Das Ablaufdatum geht außerdem mit dem Nutzungsprotokoll
    an den PC (Ereignis `app`/`signatur`, im Feld `detail` steht `signatur_bis=<Zeitpunkt in UTC>` und
    `quelle=installation` oder `quelle=bestaetigt`).
    **Grenze (seit 0.4.17):** Beim Erneuern ersetzt SideStore nicht die App, sondern installiert nur neue

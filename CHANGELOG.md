@@ -2,6 +2,22 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.22 (2026-12-06)
+
+**Neu**
+- „Aktualisieren“ im Hinweis auf eine neue Version schaltet jetzt LocalDevVPN ein und öffnet danach SideStore. Du musst das VPN nicht mehr vorher von Hand verbinden, und einzurichten ist dafür nichts.
+- Ein paar Sekunden nach dem Tipp erscheint über SideStore eine Mitteilung mit den zwei Schritten dort: unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen.
+- Die Zeile „Update verfügbar“ unter „Mehr“ und in den Einstellungen geht denselben Weg und heißt jetzt „Aktualisieren“.
+
+**Geändert**
+- Der Hinweis sagt jetzt klar, dass das Update in SideStore nicht von selbst startet.
+- Lässt sich LocalDevVPN von Relay aus nicht einschalten, öffnet Relay nur SideStore und sagt unter „Mehr“, dass das VPN von Hand an muss.
+
+**Behoben**
+- „0.4.20 verfügbar“, aber SideStore blieb bei 0.4.19: Relay hatte nur SideStore geöffnet. SideStore zeigt ein Update erst, wenn man unter „My Apps“ nach unten zieht. Das kann Relay nicht auslösen, deshalb jetzt die Anleitung zum richtigen Zeitpunkt.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. LocalDevVPN löst beim Einschalten Tailscale ab. Nach dem Update also Tailscale wieder verbinden. Aktualisieren geht nur im WLAN. Sichtbar wird das neue Verhalten erst beim übernächsten Update, weil die installierte Version es schon können muss.
+
 ## 0.4.21 (2026-12-05)
 
 **Geändert**

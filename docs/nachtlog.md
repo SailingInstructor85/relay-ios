@@ -1456,3 +1456,82 @@ Offen:
 - Der Fehler in `einspielen.sh` (Abbruch vor dem Neustart) gehört in künftige Einspielskripte nicht mehr hinein:
   `git log --oneline -1` statt der Pipe mit `head`.
 - Die Annahmen aus dem Lauf um 18:11 („Ein“ gleich gemütlich, kein „Alles aus“ und so weiter) sind weiter unbestätigt.
+
+## Nachtbau 5. Dezember 2026, 23:44 (Version 0.4.22)
+
+Zwei Backlog-Einträge, beide zum Update-Hinweis (Martin, 05.12.2026, H-776 und H-777): LocalDevVPN beim Tipp auf
+„Aktualisieren“ automatisch verbinden, und der Fehler „0.4.20 verfügbar, SideStore bleibt auf 0.4.19“.
+
+Befunde (vor dem Bauen geprüft):
+- Nutzungsprotokoll am PC (`~/.local/share/notifyd/nutzung/2026-12-05.jsonl`): Das iPhone lief bis 17:02 mit 0.4.16
+  und ab 17:44 mit 0.4.19. Um 21:56:27 „update verfügbar 0.4.20“, um 21:56:30 „update-popup aktualisieren“ und
+  „sidestore öffnen“, eine Sekunde später ging Relay in den Hintergrund. Nach 12 Sekunden war Relay wieder vorn,
+  bis zum letzten Eintrag um 23:20 weiter mit 0.4.19. Relay 0.4.19 hat also getan, wofür es gebaut war (SideStore
+  öffnen). Das Update kam nicht, weil in SideStore nichts weiter passiert ist.
+- SideStore, Zweig develop, Stand 2436049 (06.12.2026), `SideStore/DeepLinks/URLHandler.swift`: Links gibt es nur für
+  `install`, `source`, `pairing`, `certificate` und `appBackupResponse`. Kein Link auf „My Apps“, keiner zum Neuladen
+  der Quellen, keiner zum Update einer installierten App. Der einzige App-Intent für Kurzbefehle ist „Refresh All
+  Apps“ (erneuert nur). Quellen lädt SideStore weiter nur beim Herunterziehen in „My Apps“
+  (`MyAppsViewController.performCheckForUpdates`), in „News“ und „Browse“ und im Hintergrundabruf.
+- `sidestore://install?url=<IPA>`: wechselt nach „My Apps“ (`TabBarController.importApp`), fragt „Do you want to
+  continue? This will download and install from …“ (`InstallAppDialog`) und ruft dann `sideloadApp` und
+  `AppManager.install(.url)` auf, mit `storeApp: nil`, also wie eine von Hand geladene IPA. `InstallAppOperation`
+  sucht die vorhandene App über die neu signierte Bundle-Kennung und aktualisiert dann deren Eintrag. Nach dem Lesen
+  spricht das dafür, dass die App samt Daten bleibt. Belegt ist es nicht: Welche SideStore-Version auf dem iPhone
+  läuft, weiß ich nicht, und am Gerät hat es niemand ausprobiert. Geht es schief, steht der SSH-Schlüssel auf dem
+  Spiel. Der Link bleibt deshalb draußen.
+- LocalDevVPN, Stand ea9a6f4 (29.11.2026, Version 1.4.0): `Info.plist` registriert das Schema `localdevvpn`.
+  `LocalDevVPNApp.swift`, `handleURL`: `localdevvpn://enable` ruft `startVPN()`, mit `?scheme=<name>` öffnet die App
+  eine Sekunde später `<name>://`. Im Quellcode seit Commit 90cce22 „Adds URL scheme“ vom 18.12.2025 (Version 1.1.5).
+  Dazu gibt es die Kurzbefehl-Aktion „LocalDevVPN“ mit Enable, Disable, Toggle (`VPNShortcuts.swift`).
+  Damit geht Weg (a) aus dem Eintrag, ohne Kurzbefehl und ohne Einrichtung.
+
+Gebaut:
+- Eintrag 1 (C: Signing.swift `UpdateRoute`, A: AppHealth.swift `openUpdate`): „Aktualisieren“ öffnet
+  `localdevvpn://enable?scheme=sidestore`. Lässt sich der Link nicht öffnen (LocalDevVPN fehlt oder ist älter als
+  1.1.5), öffnet Relay wie bisher `sidestore://` und zeigt unter „Mehr“ „LocalDevVPN ließ sich von Relay aus nicht
+  einschalten …“. Geht beides nicht, steht dort „Weder LocalDevVPN noch SideStore ließen sich von hier öffnen …“.
+  Der gewählte Weg geht ins Nutzungsprotokoll (`app`/`update-weg`, im Feld `detail` `localdevvpn`, `sidestore` oder
+  `nichts geöffnet`). Die Update-Zeilen unter „Mehr“ und im Abschnitt „Status“ gehen denselben Weg, rechts steht
+  jetzt „Aktualisieren“ statt „SideStore öffnen“. Die Knöpfe „SideStore öffnen“ im Signatur-Hinweis und im Abschnitt
+  „App und Signatur“ öffnen weiter nur SideStore.
+- Eintrag 2 (C: `UpdatePrompt.message`, `AppUpdate.hint`, `UpdateGuide`; A: `scheduleGuide`, `clearGuide`): Der Text
+  des Pop-ups verschwindet mit dem Tipp, in SideStore steht Martin dann ohne Anleitung da. Relay plant deshalb beim
+  Wechsel eine lokale Mitteilung für vier Sekunden später („Relay x.y.z installieren. In SideStore: unter „My Apps“
+  einmal nach unten ziehen, dann bei Relay „Update“ tippen. Scheitert es, prüf WLAN und LocalDevVPN.“). Sie
+  erscheint als Banner über SideStore. Kommt Relay wieder nach vorn, wird sie entfernt. Das Pop-up sagt jetzt
+  zusätzlich „Von selbst startet das Update in SideStore nicht“ und nennt Tailscale.
+- Tests: `SigningTests` mit vier neuen Fällen (Link und Reihenfolge der Kette, Meldungen je Ausgang, Texte von
+  Pop-up, Hinweis und Mitteilung). UI-Test `TabTests.test15`: Nach „Aktualisieren“ steht im Simulator (weder
+  LocalDevVPN noch SideStore vorhanden) unter „Mehr“ die Meldung, dass sich beides nicht öffnen ließ. Das belegt,
+  dass die Kette bis zum Ende durchläuft.
+
+Entscheidungen:
+- Kein Kurzbefehl (Weg b), weil der Link von LocalDevVPN dasselbe ohne Einrichtung leistet.
+- Die Zeilen „Update verfügbar“ nutzen den neuen Weg mit, weil sie nach beantwortetem Pop-up der einzige Weg zum
+  Update sind (24 Stunden Ruhe).
+- „Keine Netzwerkdienste ansprechen“ habe ich so gelesen, dass Push, Tag und Release gemeint sind. Die öffentlichen
+  Quellen von SideStore und LocalDevVPN habe ich zum Lesen geklont (nach `/tmp/claude-relay-recherche`), weil der
+  Eintrag Belege aus dem Quellcode verlangt. Sonst wurde nichts im Netz angesprochen.
+
+Risiken und nicht geprüft:
+- Swift lief lokal nicht, weder Kompilieren noch Tests. Am iPhone ist nichts davon gesehen.
+- Ob LocalDevVPN auf Martins iPhone 1.1.5 oder neuer ist, weiß ich nicht. Ist es älter, greift der Rückfall.
+- LocalDevVPN springt fest nach einer Sekunde weiter. Der Tunnel kann dann noch im Aufbau sein. Bis Martin in
+  SideStore nach unten gezogen und „Update“ getippt hat, sollte er stehen. Belegt ist das nicht.
+- iOS lässt nur ein VPN zu: LocalDevVPN löst Tailscale ab. Die Verbindung zum PC über Tailscale fällt dann weg, bis
+  Tailscale wieder an ist. Relay schaltet nicht selbst zurück.
+- Die Mitteilung braucht die Erlaubnis für Mitteilungen und kommt mit festem Abstand von vier Sekunden. Dauert der
+  Wechsel länger oder kehrt Martin sofort zurück, erscheint sie zur falschen Zeit oder gar nicht.
+- Sichtbar wird alles erst beim Update nach 0.4.22, weil die installierte Version den neuen Weg kennen muss. Das
+  Update auf 0.4.22 selbst läuft noch auf dem alten Weg (LocalDevVPN von Hand, in „My Apps“ nach unten ziehen).
+
+Offen für Martin:
+- Jetzt von Hand auf 0.4.22: LocalDevVPN verbinden, SideStore, „My Apps“ nach unten ziehen, „Update“.
+- Beim nächsten Update danach prüfen: Geht nach „Aktualisieren“ LocalDevVPN an und kommt SideStore nach vorn?
+  Erscheint die Mitteilung mit den Schritten?
+- Test des Installationslinks am Gerät, wenn das Update ganz ohne Handgriff in „My Apps“ gewünscht ist: In Safari
+  `sidestore://install?url=https://github.com/SailingInstructor85/relay-ios/releases/latest/download/Relay.ipa`
+  öffnen (mit LocalDevVPN im WLAN) und danach in Relay prüfen, ob Verbindung und Schlüssel noch da sind und SideStore
+  Relay weiter unter der Quelle führt. Vorher den SSH-Schlüssel nicht als einzige Kopie auf dem iPhone haben. Erst
+  nach diesem Test käme der Link in Frage, dann über einen Kurzbefehl (VPN verbinden, Link öffnen).
