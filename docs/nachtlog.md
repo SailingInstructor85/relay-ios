@@ -1329,3 +1329,88 @@ CI, Runde 1 (Lauf 47189609327, Stand 92c9ff4):
 - Nicht gelaufen: `simulator (design)`, `simulator (eingabe)`, `simulator (info)` und `ipa`. GitHub hat sie nach 15 bis 20 Minuten abgebrochen, weil kein macOS-Runner frei war („The job was not acquired by Runner of type hosted even after multiple attempts“). Über diese vier Jobs sagt der Lauf also nichts aus.
 - Das Nachtbau-Skript hat den Lauf schon vorher als rot gewertet: `gh run watch` brach mit HTTP 502 von der GitHub-API ab, während der Lauf noch lief. Der Fehlerauszug für die Reparatur war deshalb leer.
 - Am Code ist nichts geändert. Dieser Eintrag ist der einzige Inhalt des Reparatur-Commits, die nächste Runde lässt die CI neu laufen.
+
+## Nachtbau 5. Dezember 2026, 18:11 (Version 0.4.20)
+
+Zwei Backlog-Einträge vom 05.12.2026: Licht und Heizung im Smart-Home-Menü. Die App-Seite ist gebaut und committet.
+Der Gateway-Teil ist gebaut und an einer Kopie getestet, aber nicht eingespielt. Beide Einträge stehen deshalb in der
+Ergebnisdatei auf „offen“: In der App ist nichts mehr zu bauen, es fehlt ein Befehl von Martin (siehe „Offen“).
+
+App (Zweig `nachtbau/2026-12-05-1811`):
+- Eintrag 1, Licht: Abschnitt „Licht“ über dem Fernseher. Oben die Auswahl des Raums (Wohnzimmer, Küche, Bad,
+  „Alle“), darunter die Zeilen des Raums. Wohnzimmer: Ein (gemütlich), Aus und acht Stimmungen. Küche und Bad: Ein,
+  Aus. „Alle“: „Gemütlich für alle“, „Wohnung putzen“, „Putzen beenden, Licht wie vorher“. Die App schickt nur den
+  Namen (`device: light`, `action: wohnzimmer.lesen`). Räume und Kennungen in `SmartHome.swift` mit Tests.
+- Eintrag 2, Heizung: Abschnitt „Heizung“ direkt nach dem Licht. Wohnzimmer und Badezimmer mit Ist-Temperatur,
+  Sollwert, Minus und Plus (halbe Grad), Tipp auf den Sollwert öffnet ein Rad von 8 bis 28 Grad mit „Senden“. Die
+  Werte kommen beim Öffnen der Seite (`action: status`). Nach dem Setzen steht oben der Text des Gateways („… an die
+  Fritzbox gesendet …, bis zu 15 Minuten“) und unter dem Raum „Um HH:MM an die Fritzbox gesendet. Der Regler
+  übernimmt das in bis zu 15 Minuten.“ Das Wort „eingestellt“ kommt nicht vor (Test).
+- Die Rückmeldung steht jetzt fest über der Liste statt als erste Zeile in der Liste. Sonst wäre sie beim Fernseher,
+  der nun weiter unten steht, nach dem Tippen nicht zu sehen.
+- UI-Tests: `test10_SmartHomeFernseher` angepasst (Zeile vorher in den sichtbaren Bereich holen), neu
+  `test16_SmartHomeLicht` und `test17_SmartHomeHeizung`. Das Test-Gateway kennt `light` und `heating`.
+
+Gateway (Kopie unter `/home/martin/.local/state/agents/relay-nachtbau/gateway-smarthome-2026-12-05/relay`, Stand
+c6e2d45 plus Patch):
+- Patch `/home/martin/.local/state/agents/relay-nachtbau/gateway-smarthome-2026-12-05/gateway-smarthome-licht-heizung.patch`.
+  Neu `smarthome_light.py` (Hue CLIP v2) und `smarthome_heating.py` (Fritzbox AHA), `smart_home` verteilt nach
+  `device`. `PROTOCOL.md` und `config.example.yaml` ergänzt, 22 neue Tests mit nachgebauter Bridge und Fritzbox.
+- Licht: Stimmungen sind Listen von Schritten in der Konfiguration, spätere Schritte gewinnen. Vor dem Schreiben
+  liest das Gateway alle Lampen (Fähigkeiten, Bereich der Farbtemperatur), schreibt je Lampe nur, was sie kann, und
+  liest danach erneut. Die Antwort nennt „x von y Lampen bestätigt“ und jede Lampe, bei der es nicht passt. Geschrieben
+  wird nur `light`, Zonen und Automationen fasst der Code nicht an. „Wohnung putzen“ sichert vorher den Zustand in
+  `smarthome-light-before.json` im Zustandsordner von notifyd, „Putzen beenden“ stellt ihn wieder her.
+- Heizung: Anmeldung mit PBKDF2 (MD5 als Rückfall für alte Boxen), Passwort über den eingerichteten Befehl
+  (`bw-feld password fritz.box`), es steht in keiner Datei, keinem Log und keiner Fehlermeldung (Test). Die
+  Sitzungskennung bleibt im Speicher des Dienstes und wird bis zu 20 Minuten nach der letzten Nutzung wiederverwendet,
+  bei HTTP 403 einmal erneuert. Nur `sethkrtsoll` mit 16 bis 56 (8 bis 28 Grad), 253 und 254 nimmt der Code nicht an.
+  Nach dem Setzen liest das Gateway `tsoll` zurück und meldet je Regler, wenn es nicht stimmt.
+- Lampen, Stimmungen und Heizungsräume stehen in der neuen Datei `~/.config/notifyd/smart_home.yaml` (Werte aus der
+  Vault-Notiz „Zuhause steuern Konfiguration“). Das Gateway liest sie bei jedem Aufruf. `config.yaml` habe ich nicht
+  angefasst. Die Datei wirkt erst mit dem Patch.
+- Geprüft an der Kopie: ganze Testsuite 1521 bestanden, 10 übersprungen (`testlauf-ganz.txt` im Patch-Ordner).
+  `git apply --check` gegen `~/relay` läuft sauber. Alle Stimmungen aus `smart_home.yaml` habe ich ohne Bridge
+  aufgelöst und mit der Vault-Notiz verglichen.
+- Dabei gefunden: YAML liest den Schlüssel `on` ohne Anführungszeichen als „wahr“. `{room: wohnzimmer, on: false}`
+  hätte die Lampen eingeschaltet. Der Code erkennt das jetzt, mit Test.
+
+Nicht geprüft, nicht eingespielt:
+- Die Rechteprüfung hat mir zwei Dinge abgelehnt: eine rein lesende Probe an Hue Bridge und Fritzbox (Lampenliste,
+  Geräteliste) und das Einspielen des Patches in `~/relay` mit Neustart von notifyd. Ich habe beides nicht umgangen.
+- Folge: Am echten Gerät ist nichts ausprobiert. Offen ist vor allem, wie die Bridge eine nicht erreichbare Lampe
+  beim Schreiben meldet (der Code nimmt HTTP 2xx mit Fehlertext als „Funkproblem“ und verlässt sich auf das
+  Nachlesen), ob die Fritzbox 7490 die Ist-Temperatur in `temperature/celsius` liefert (Rückfall auf `tist` ist drin)
+  und ob `bw-feld` aus dem Dienst notifyd heraus läuft (er braucht `secret-tool` und den Schlüsselbund der Sitzung).
+- Bis zum Einspielen zeigt 0.4.20 bei Licht „Das Gateway auf dem PC kennt diesen Licht-Befehl nicht“ und bei der
+  Heizung „Das Gateway auf dem PC kann die Heizung noch nicht steuern“. Der Fernseher geht wie bisher.
+
+Entscheidungen (Annahmen, bitte bestätigen oder korrigieren):
+- „Ein“ heißt Standard des Raums, nicht „letzter Zustand“. Im Wohnzimmer ist „Ein“ deshalb zugleich die Stimmung
+  gemütlich, eine eigene Zeile „gemütlich“ gibt es nicht.
+- Küche und Bad haben nur Ein und Aus, weil die Notiz für sie keine Stimmungen nennt.
+- „Gemütlich für alle“ schaltet auch Flur, Schlafzimmer und Balkon auf ihren Standard (so steht es in der Notiz:
+  „übrige Räume Standard“). Ein „Alles aus“ gibt es nicht, es stand nicht im Eintrag.
+- „Putzen beenden, Licht wie vorher“ ist neu dazugekommen, weil die Notiz verlangt, den Zustand vor dem Putzen zu
+  sichern und danach wiederherzustellen.
+- Direkte Eingabe des Sollwerts als Rad statt als Textfeld: keine Tastatur, keine Tippfehler, nur gültige Werte.
+- „Aus“ und „voll auf“ der Heizung zeigt die App an, bietet sie aber nicht als Knopf an (nicht verlangt).
+- Die Lampe „Hue white WZ Stehlampe“ ist nicht eingetragen (laut Notiz nicht steuern).
+
+Risiken:
+- Swift nur über die CI. Die Seite ist ohne Compiler geschrieben.
+- `test17`: Der Tipp auf Plus liegt unterhalb des ersten Bildschirms. Der Test holt den Abschnitt mit `reveal`
+  heran. Scheitert er, zuerst die Bilder `smarthome-heizung` ansehen. `test16` wählt den Raum über die Beschriftung
+  der Auswahl („Alle“, „Bad“, exakt).
+- Beim Öffnen der Seite fragt die App jedes Mal die Heizung ab. Nach mehr als 20 Minuten Pause dauert das am echten
+  Gateway rund 12 Sekunden. Licht und Fernseher sind in der Zeit bedienbar.
+- Ein Zeitplan der Fritzbox kann einen gesetzten Sollwert zur nächsten Schaltzeit wieder überschreiben. Das ist
+  gewollt (Zeitpläne nicht ändern), steht aber nicht auf der Seite.
+
+Offen:
+- Martin: Patch einspielen mit
+  `bash ~/.local/state/agents/relay-nachtbau/gateway-smarthome-2026-12-05/einspielen.sh` (steht auch in der
+  Vault-Notiz „Offene Befehle“). Das Skript bricht ab, wenn `~/relay` offene Änderungen hat, spielt den Patch ein,
+  committet lokal und startet notifyd neu.
+- Danach am iPhone mit 0.4.20: Smart Home öffnen, Heizung zeigt Ist und Soll. Eine Stimmung im Wohnzimmer, „Aus“,
+  „Wohnung putzen“ und „Putzen beenden“. Heizung ein halbes Grad hoch und wieder zurück.

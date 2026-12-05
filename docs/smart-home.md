@@ -1,49 +1,113 @@
-# Smart Home: Fernseher über den PC schalten
+# Smart Home: Licht, Heizung und Fernseher über den PC
 
-Stand: 2026-11-24, Version 0.4.6. Im Tab „Mehr“ steht der Punkt „Smart Home“ mit dem Abschnitt „Fernseher“:
-„Fernseher einschalten“, „HDMI 2 aktivieren“, „Fernsehen“ und „Fernseher ausschalten“.
+Stand: 2026-12-05, Version 0.4.20. Im Tab „Mehr“ steht der Punkt „Smart Home“ mit drei Abschnitten in dieser
+Reihenfolge: „Licht“, „Heizung“, „Fernseher“.
 
 ## Wie es gedacht ist
 
-Die App schaltet den Fernseher nicht selbst. Sie bittet das Gateway am PC um eine von vier fest hinterlegten Aktionen,
-das Gateway startet dafür ein Skript, das am PC liegt und dort geprüft ist, und meldet dessen Ausgabe zurück. Die App
-zeigt diese Rückmeldung oben auf der Seite („Umgeschaltet auf HDMI 2“, „Fernseher ausgeschaltet.“ oder den
-Fehlertext). Ein kalter Fernseher braucht bis zu 3 Minuten, so lange wartet die App (200 Sekunden) und zeigt, was läuft.
+Die App schaltet nichts selbst. Sie bittet das Gateway am PC um eine fest hinterlegte Aktion (Aufruf `smart_home`),
+der PC führt sie aus und meldet das Ergebnis zurück. Die Rückmeldung steht fest über der Liste und bleibt beim
+Scrollen sichtbar.
 
-Vom Handy kommen keine freien Befehle: Die App schickt nur den Namen des Geräts und der Aktion. Welches Skript dazu
-gehört, steht ausschließlich am PC.
+Vom Handy kommen keine freien Befehle. Die App schickt nur Namen: beim Fernseher die Aktion, beim Licht die Stimmung
+(`wohnzimmer.lesen`), bei der Heizung den Raum und die Gradzahl. Welche Lampen, Werte, Regler und Skripte dazu
+gehören, steht ausschließlich am PC.
+
+## Licht
+
+Oben wählst du den Raum: Wohnzimmer, Küche, Bad oder „Alle“. Darunter stehen die Zeilen des Raums.
+
+| Raum | Zeilen |
+|---|---|
+| Wohnzimmer | Ein, gemütlich · Aus · Lesen · Leseecke hell, Rest gemütlich · Schreibtisch hell, Rest gemütlich · Esstisch hell, Rest gemütlich · Nur Leseecke · Warm hell mit Decke · Warm hell ohne Decke · Hell, grell |
+| Küche | Ein · Aus |
+| Bad | Ein · Aus |
+| Alle | Gemütlich für alle · Wohnung putzen · Putzen beenden, Licht wie vorher |
+
+- „Ein“ ist der Standard des Raums. Im Wohnzimmer ist das die Stimmung gemütlich.
+- „Gemütlich für alle“: Wohnzimmer gemütlich, alle anderen Lampen (auch Flur, Schlafzimmer, Balkon) auf ihrem
+  Standard. Flur und Schlafzimmer haben keinen eigenen Raum in der App.
+- „Wohnung putzen“: alle Lampen voll hell und kühl. Vorher merkt sich der PC den Zustand aller Lampen. „Putzen
+  beenden, Licht wie vorher“ stellt ihn wieder her. Ein zweiter Tipp auf „Wohnung putzen“ überschreibt den gemerkten
+  Zustand nicht.
+- Nach jedem Befehl liest der PC die Lampen bei der Bridge nach. Die Rückmeldung nennt, wie viele Lampen den neuen
+  Zustand bestätigen, und jede Lampe mit Namen und Grund, bei der es nicht geklappt hat.
+- Grenze: Eine Lampe ohne Strom (Wandschalter aus) meldet die Bridge trotzdem als an. Die Bestätigung heißt deshalb
+  „laut Bridge“.
+- Geschrieben werden nur einzelne Lampen. Räume, Zonen, Szenen und Automationen der Bridge (auch „Anwesenheit
+  simulieren“) bleiben unberührt.
+
+## Heizung
+
+Zwei Räume: Wohnzimmer (die Regler „WZ Klein“ und „WZ groß“ immer zusammen) und Badezimmer.
+
+- Je Raum: Ist-Temperatur, Sollwert, Minus und Plus in halben Grad. Ein Tipp auf den Sollwert öffnet ein Rad von
+  8 bis 28 Grad, „Senden“ schickt den gewählten Wert.
+- Die Werte kommen beim Öffnen der Seite von der Fritzbox. Die erste Abfrage dauert bis zu 15 Sekunden (Anmeldung),
+  danach ein bis zwei Sekunden. „Werte neu abfragen“ holt sie erneut.
+- Nach dem Stellen steht oben „… an die Fritzbox gesendet“ und unter dem Raum die Uhrzeit. Die Fritzbox meldet den
+  neuen Sollwert sofort, der Regler am Heizkörper holt ihn erst beim nächsten Funkkontakt ab (bis zu 15 Minuten).
+  Deshalb sagt die App nie „eingestellt“.
+- Steht ein Regler auf „aus“ oder „voll auf“, oder stehen die zwei Regler im Wohnzimmer verschieden, sind Plus und
+  Minus grau. Die direkte Auswahl stellt beide auf denselben Wert.
+- Hinweise der Fritzbox (Batterie schwach, nicht erreichbar, Fenster offen erkannt) stehen unter dem Raum.
+- Die App ändert nur den Sollwert. Zeitpläne, Komfort- und Absenktemperatur bleiben, wie sie sind. Ein Zeitplan der
+  Fritzbox kann den Sollwert später wieder ändern.
+
+## Fernseher
+
+„Fernseher einschalten“, „HDMI 2 aktivieren“, „Fernsehen“ und „Fernseher ausschalten“. Ein kalter Fernseher braucht
+bis zu 3 Minuten, so lange wartet die App (200 Sekunden) und zeigt, was läuft. Der AV-Receiver lässt sich so nicht
+mitschalten (am PC gibt es kein HDMI-CEC).
 
 ## Was gebaut ist (App)
 
 - Seite „Smart Home“ (`SmartHomeView.swift`), Zeile im Tab „Mehr“, Ziel `smartHome`
-- Aktionen, Parameter und Texte in RelayCore (`SmartHome.swift`, mit Tests)
-- UI-Test gegen das Test-Gateway (`test10_SmartHomeFernseher`)
+- Räume, Stimmungen, Heizungsräume, Schritte, Parameter und Texte in RelayCore (`SmartHome.swift`, mit Tests)
+- UI-Tests gegen das Test-Gateway: `test10_SmartHomeFernseher`, `test16_SmartHomeLicht`, `test17_SmartHomeHeizung`
 
-## Was fehlt (Gateway)
-
-Der Aufruf `smart_home` ist im Gateway noch nicht vorhanden. Bis dahin zeigt die App bei jeder Aktion: „Das Gateway
-auf dem PC kann den Fernseher noch nicht schalten.“ Das Gateway liegt in einem anderen Projekt und wird dort gebaut.
-
-Vertrag für das Gateway:
+## Vertrag mit dem Gateway
 
 ```
 rpc smart_home {"device": "tv", "action": "on" | "off" | "hdmi2" | "tv"}
   → {"ok": true|false, "text": "<Ausgabe des Skripts, letzte Zeilen>"}
+
+rpc smart_home {"device": "light", "action": "<raum>.<stimmung>"}        z. B. "wohnzimmer.lesen", "alle.putzen"
+  → {"ok": true|false, "text": "Die Bridge bestätigt 7 von 7 Lampen (7 an, 0 aus)."}
+
+rpc smart_home {"device": "heating", "action": "status"}
+  → {"ok": true, "text": "", "rooms": [{"id", "name", "devices": [{"name", "ist", "soll", "mode", "present", "note"}]}]}
+rpc smart_home {"device": "heating", "action": "set", "room": "wohnzimmer" | "bad", "temp": 21.5}
+  → {"ok": true|false, "text": "Wohnzimmer: 21,5 °C an die Fritzbox gesendet …", "rooms": [...]}
 ```
 
-- Nur diese vier Aktionen für `device: "tv"` annehmen, alles andere mit einem Fehler ablehnen (`bad action`).
-- Die Zuordnung Aktion → Skript mit festen Argumenten steht am PC (Konfiguration des Gateways, etwa ein Block
-  `smart_home:`). Nichts aus der Anfrage geht in eine Befehlszeile. Aufruf ohne Shell, als Liste von Argumenten.
-- `hdmi2` und `tv` rufen das vorhandene Eingangs-Skript mit dem passenden Argument (es schaltet den Fernseher vorher
-  ein), `off` das Ausschalt-Skript. Für `on` gibt es noch kein eigenes Skript: entweder das Eingangs-Skript um einen
-  Aufruf erweitern, der nur einschaltet, oder `on` wie `hdmi2` behandeln. Das ist am PC zu entscheiden.
-- Laufzeit bis zu 3 Minuten: das Skript mit Zeitgrenze (etwa 190 Sekunden) starten und nicht die Ereignisschleife des
-  Gateways blockieren. `ok` ist der Rückgabewert des Skripts, `text` seine letzten Ausgabezeilen.
-- Zwei Aufrufe gleichzeitig vermeiden (der zweite wartet oder wird mit „läuft schon“ abgelehnt).
+- `mode`: `temp` (mit `soll` in Grad), `off` (aus), `on` (voll auf) oder `unknown`.
+- Unbekannte Aktion, Stimmung, Raum oder Gradzahl lehnt das Gateway ab (`bad action`, `bad room`, `bad temp`), bevor
+  es irgendetwas anspricht. `temp` nur 8 bis 28 in halben Grad.
+- Ein älteres Gateway kennt `light` und `heating` nicht und antwortet `bad action`. Die App sagt dann, dass das
+  Gateway den Befehl nicht kennt.
 
-Sobald das Gateway den Aufruf kennt, ist in der App nichts mehr zu tun.
+## Gateway am PC
+
+Stand 05.12.2026: Der Fernseher läuft seit dem 24.11.2026 am echten Gateway. Licht und Heizung sind als Patch gebaut
+und an einer Kopie getestet, aber **noch nicht eingespielt** und an echten Lampen und Reglern nicht ausprobiert
+(siehe `docs/nachtlog.md`, Nachtbau 5. Dezember 2026).
+
+- Licht: `smarthome_light.py`. Hue Bridge über CLIP v2, Schlüssel aus `~/.config/hue/zugang.json`. Eine Stimmung ist
+  eine Liste von Schritten (Raum, Lampen oder alle; an oder aus, Helligkeit, Farbtemperatur oder Farbe), spätere
+  Schritte gewinnen. Was eine Lampe nicht kann, lässt das Gateway weg, die Farbtemperatur begrenzt es auf den Bereich
+  der Lampe.
+- Heizung: `smarthome_heating.py`. Fritzbox über das AHA-HTTP-Interface (`login_sid.lua?version=2` mit PBKDF2,
+  `getdevicelistinfos`, `sethkrtsoll`). Das Passwort holt das Gateway zur Laufzeit über einen eingerichteten Befehl
+  und legt es nirgends ab. Die Sitzungskennung bleibt nur im Speicher und wird bis zu 20 Minuten wiederverwendet.
+  Nach dem Setzen liest das Gateway den Sollwert bei der Fritzbox zurück.
+- Lampen, Stimmungen und Heizungsräume stehen in `~/.config/notifyd/smart_home.yaml` (Aufbau wie der Block
+  `smart_home` in der Konfiguration). Das Gateway liest die Datei bei jedem Aufruf, eine Änderung braucht keinen
+  Neustart. Die Werte stammen aus der Vault-Notiz „Zuhause steuern Konfiguration“. Neue Namen von Stimmungen zeigt
+  die App erst, wenn sie auch in `SmartHome.swift` stehen.
 
 ## Grenzen
 
-- Der AV-Receiver lässt sich so nicht mitschalten (am PC gibt es kein HDMI-CEC).
-- Ohne Verbindung zum PC sind die Zeilen ausgegraut.
+- Ohne Verbindung zum PC sind alle Zeilen ausgegraut.
+- Schlafzimmer, Flur und Balkon lassen sich nur über „Alle“ schalten.
+- „Aus“ und „voll auf“ für die Heizung bietet die App nicht an, sie zeigt diese Zustände nur.

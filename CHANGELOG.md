@@ -2,6 +2,22 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.20 (2026-12-05)
+
+**Neu**
+- Smart Home schaltet jetzt das Licht. Der Abschnitt „Licht“ steht über dem Fernseher: Raum wählen (Wohnzimmer, Küche, Bad oder „Alle“), dann Ein, Aus oder eine Stimmung antippen.
+- Wohnzimmer: „Ein, gemütlich“, „Lesen“, „Leseecke hell, Rest gemütlich“, „Schreibtisch hell, Rest gemütlich“, „Esstisch hell, Rest gemütlich“, „Nur Leseecke“, „Warm hell mit Decke“, „Warm hell ohne Decke“ und „Hell, grell“.
+- „Alle“: „Gemütlich für alle“ und „Wohnung putzen“. Vor dem Putzlicht merkt sich der PC, wie die Lampen standen. „Putzen beenden, Licht wie vorher“ stellt das wieder her.
+- Nach jedem Licht-Befehl liest der PC bei der Hue Bridge nach und meldet, wie viele Lampen den neuen Zustand bestätigen. Klappt es bei einer Lampe nicht, steht ihr Name mit dem Grund dabei.
+- Smart Home stellt jetzt die Heizung. Der Abschnitt „Heizung“ steht direkt nach dem Licht, mit Wohnzimmer (beide Regler zusammen) und Badezimmer: Ist-Temperatur, Sollwert, Plus und Minus in halben Grad. Ein Tipp auf den Sollwert öffnet ein Rad von 8 bis 28 Grad.
+- Nach dem Stellen steht dort „an die Fritzbox gesendet“ mit Uhrzeit und dem Hinweis, dass der Regler den Wert in bis zu 15 Minuten übernimmt. „Eingestellt“ sagt Relay bewusst nicht, weil der Regler den Wert erst beim nächsten Funkkontakt abholt.
+
+**Geändert**
+- Die Rückmeldung in Smart Home steht jetzt fest über der Liste und bleibt beim Scrollen sichtbar.
+- Der Fernseher steht unter Licht und Heizung.
+
+Hinweis: Licht und Heizung brauchen eine neuere Fassung des Gateways am PC. Sie liegt bereit, ist aber noch nicht eingespielt. Bis dahin meldet Relay bei Licht und Heizung, dass das Gateway den Befehl nicht kennt. Der Fernseher geht wie bisher. An echten Lampen und Reglern und auf einem iPhone ist diese Version noch nicht ausprobiert. Eine Lampe ohne Strom (Wandschalter aus) meldet die Bridge trotzdem als an. Zeitpläne, Komfort- und Absenktemperatur der Fritzbox ändert Relay nicht.
+
 ## 0.4.19 (2026-12-03)
 
 **Neu**

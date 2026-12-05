@@ -208,10 +208,13 @@ iPhone 16 Pro (iOS 17 oder neuer).
   die Zieladresse mit „In Safari öffnen“ und „Adresse kopieren“. Kann der Text über das Ziel täuschen (ein anderer
   Name direkt davor, ein Anmeldeteil vor dem @, eine Zahlenadresse, Sonderzeichen im Namen), fragt die App schon beim
   Tippen und zeigt, wohin der Link wirklich führt.
-- **Smart Home** (Tab „Mehr“, seit 0.4.6 vorbereitet): Seite „Fernseher“ mit „Fernseher einschalten“, „HDMI 2
-  aktivieren“, „Fernsehen“ und „Fernseher ausschalten“. Die App schickt dem Gateway nur den Namen der Aktion, der PC
-  startet sein eigenes Skript und meldet dessen Ausgabe zurück. Schaltet erst, wenn das Gateway den Aufruf
-  `smart_home` kennt, bis dahin sagt die Seite das. Vertrag und Stand: `docs/smart-home.md`.
+- **Smart Home** (Tab „Mehr“): Licht, Heizung und Fernseher über den PC. **Licht** (seit 0.4.20): Raum wählen
+  (Wohnzimmer, Küche, Bad, „Alle“), dann Ein, Aus oder eine Stimmung; der PC schaltet über die Hue Bridge und meldet,
+  wie viele Lampen den neuen Zustand bestätigen. **Heizung** (seit 0.4.20): Wohnzimmer und Badezimmer mit
+  Ist-Temperatur, Sollwert, Plus und Minus in halben Grad und direkter Auswahl; nach dem Stellen heißt es „an die
+  Fritzbox gesendet“, der Regler übernimmt in bis zu 15 Minuten. **Fernseher**: „Fernseher einschalten“, „HDMI 2
+  aktivieren“, „Fernsehen“, „Fernseher ausschalten“. Die App schickt dem Gateway nur Namen (Aktion, Stimmung, Raum
+  und Grad), was sie bedeuten, steht am PC. Vertrag, Einrichtung am PC und Stand: `docs/smart-home.md`.
 - **Sperre mit Face ID** (Einstellungen → Sicherheit)
 - **Nutzungsprotokoll und „Fehler melden“** (Einstellungen → Nutzungsprotokoll, standardmäßig an): Die App zeichnet
   auf, was du tust (Ansicht, Aktion, Sitzung, Verbindung, Fehler), ohne Inhalte, von Text, Diktat und Fotos nur Art
@@ -288,7 +291,7 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
   `docs/pc-tmux.md` (Handy und PC in derselben Sitzung, Wrapper und tmux-Einstellung für den PC), `docs/jarvis-kontext.md`
   (wann Jarvis ein neues Gespräch beginnt, was im Gateway für den Knopf fehlt), `docs/jarvis-dokumente.md` (wie
   Jarvis eine Datei vom PC im Chat mitgibt, was herausgegeben wird), `docs/jarvis-stimme.md` (Supertonic 3
-  als Jarvis' Stimme: Einrichtung am iPhone, was am PC fehlt), `docs/smart-home.md` (Fernseher über den PC schalten,
+  als Jarvis' Stimme: Einrichtung am iPhone, was am PC fehlt), `docs/smart-home.md` (Licht, Heizung und Fernseher über den PC schalten,
   Vertrag für das Gateway), `docs/telefonzugriff.md`
   (Agenten greifen über Relay aufs iPhone zu, Stufe 1 seit 0.3.11), `docs/benachrichtigungen-fremder-apps.md` (Konzept:
   WhatsApp-Mitteilungen für Agenten), `docs/testbericht.md`. Der Release-Text verlinkt README, Nachtlog und Changelog im Stand des Tags.
