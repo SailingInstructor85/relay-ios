@@ -208,7 +208,7 @@ final class TabTests: RelayTestCase {
     }
 
     /// Smart Home im Tab „Mehr“: „HDMI 2 aktivieren“ schickt nur Gerät und Aktionsnamen ans Gateway, die Rückmeldung
-    /// des Skripts steht danach oben auf der Seite.
+    /// des Skripts steht danach fest über der Liste. Der Fernseher steht unter dem Licht.
     func test10_SmartHomeFernseher() {
         launchConnected()
         showTab(Self.tabMore)
@@ -217,11 +217,40 @@ final class TabTests: RelayTestCase {
         expect("Fernseher einschalten", 5)
         expect("Fernseher ausschalten", 3)
         shot("smarthome")
+        XCTAssertTrue(reveal("HDMI 2 aktivieren"), "Zeile HDMI 2 nicht erreichbar")
         tapID("smartHome.hdmi2")
         XCTAssertTrue(mockReceived("smart_home", where: { ($0["device"] as? String) == "tv" && ($0["action"] as? String) == "hdmi2" }),
                       "smart_home mit HDMI 2 nicht aufgerufen")
         expect("Umgeschaltet auf HDMI 2", 6)
         shot("smarthome-ergebnis")
+    }
+
+    /// Licht steht über dem Fernseher: Raum wählen, Stimmung antippen. An den PC geht nur der Name der Stimmung, die
+    /// Bestätigung der Bridge steht oben. Meldet eine Lampe den Zustand nicht, nennt die Seite sie.
+    func test16_SmartHomeLicht() {
+        launchConnected()
+        showTab(Self.tabMore)
+        tap("Smart Home", 5)
+        expect("Ein, gemütlich", 5)
+        expect("Hell, grell", 3)
+        shot("smarthome-licht-wohnzimmer")
+        tapID("smartHome.light.wohnzimmer.lesen")
+        XCTAssertTrue(mockReceived("smart_home", where: { ($0["device"] as? String) == "light" && ($0["action"] as? String) == "wohnzimmer.lesen" }),
+                      "Stimmung Lesen nicht aufgerufen")
+        expect("Die Bridge bestätigt 7 von 7 Lampen", 6)
+        expect("Wohnzimmer: Lesen", 3)
+        tap("Alle", 4, exact: true)
+        expect("Wohnung putzen", 4)
+        expect("Gemütlich für alle", 3)
+        XCTAssertFalse(id("smartHome.light.wohnzimmer.lesen").exists, "Zeilen des Wohnzimmers stehen noch da")
+        tapID("smartHome.light.alle.putzen")
+        XCTAssertTrue(mockReceived("smart_home", where: { ($0["action"] as? String) == "alle.putzen" }), "Wohnung putzen nicht aufgerufen")
+        expect("Die Bridge bestätigt 14 von 14 Lampen", 6)
+        shot("smarthome-licht-alle")
+        tap("Bad", 4, exact: true)
+        tapID("smartHome.light.bad.on")
+        expect("Nicht geklappt: Bad Spot links", 6)
+        shot("smarthome-licht-fehler")
     }
 
     /// Signatur läuft in zweieinhalb Tagen ab (künstliches Datum): Der Hinweis steht oben in der App und nennt das WLAN.

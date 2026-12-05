@@ -909,14 +909,33 @@ def rpc_power_status(p):
             "busy": [{"key": K["busy"], "title": "Bench-Skript reparieren", "alias": "c1"}]}
 
 
+LIGHT_SCENES = {
+    "wohnzimmer": ("on", "off", "lesen", "leseecke_hell", "schreibtisch_hell", "esstisch_hell", "nur_leseecke", "warm_hell",
+                   "warm_hell_ohne_decke", "grell"),
+    "kueche": ("on", "off"), "bad": ("on", "off"), "alle": ("gemuetlich", "putzen", "zurueck"),
+}
+LIGHT_LAMPS = {"wohnzimmer": 7, "kueche": 2, "bad": 2, "alle": 14}
+
+
 def rpc_smart_home(p):
-    """Fest hinterlegte Aktionen für den Fernseher; alles andere wird abgelehnt."""
+    """Fest hinterlegte Aktionen für Fernseher und Licht; alles andere wird abgelehnt."""
+    device, action = p.get("device"), p.get("action")
+    if device == "light":
+        room, _, scene = str(action).partition(".")
+        if scene not in LIGHT_SCENES.get(room, ()):
+            raise RpcError("bad action")
+        mutate(lambda st: st["sent"].append({"smart_home": p}))
+        n = LIGHT_LAMPS[room]
+        if action == "bad.on":   # eine Lampe meldet den neuen Zustand nicht: Der Fehler wird genannt
+            return {"ok": False, "text": "Nur 1 von 2 Lampen bestätigt.\nNicht geklappt: Bad Spot links (ist laut Bridge noch aus)."}
+        on = 0 if scene == "off" else (1 if scene == "nur_leseecke" else n)
+        return {"ok": True, "text": f"Die Bridge bestätigt {n} von {n} Lampen ({on} an, {n - on} aus)."}
     texts = {"on": "Fernseher eingeschaltet.", "off": "Fernseher ausgeschaltet.", "hdmi2": "Umgeschaltet auf HDMI 2",
              "tv": "Umgeschaltet auf Fernsehen"}
-    if p.get("device") != "tv" or p.get("action") not in texts:
+    if device != "tv" or action not in texts:
         raise RpcError("bad action")
     mutate(lambda st: st["sent"].append({"smart_home": p}))
-    return {"ok": True, "text": texts[p["action"]]}
+    return {"ok": True, "text": texts[action]}
 
 
 def rpc_power_off(p):
