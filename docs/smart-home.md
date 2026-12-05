@@ -89,9 +89,11 @@ rpc smart_home {"device": "heating", "action": "set", "room": "wohnzimmer" | "ba
 
 ## Gateway am PC
 
-Stand 05.12.2026: Der Fernseher läuft seit dem 24.11.2026 am echten Gateway. Licht und Heizung sind als Patch gebaut
-und an einer Kopie getestet, aber **noch nicht eingespielt** und an echten Lampen und Reglern nicht ausprobiert
-(siehe `docs/nachtlog.md`, Nachtbau 5. Dezember 2026).
+Stand 05.12.2026, 21:30: Der Fernseher läuft seit dem 24.11.2026 am echten Gateway. Licht und Heizung sind seit dem
+05.12.2026 eingespielt (Gateway-Commit 0689940 in `~/relay`, notifyd um 21:30 neu gestartet). Am echten Gateway
+geprüft ist nur Lesendes: Der Heizungsstatus liefert die Werte aller drei Regler von der Fritzbox, und das Gateway
+kennt `light` (eine erfundene Stimmung wird mit `bad action` abgelehnt). **Noch nicht ausprobiert:** eine Lampe
+schalten und einen Sollwert setzen (siehe `docs/nachtlog.md`, Nachtbau 5. Dezember 2026, 20:52).
 
 - Licht: `smarthome_light.py`. Hue Bridge über CLIP v2, Schlüssel aus `~/.config/hue/zugang.json`. Eine Stimmung ist
   eine Liste von Schritten (Raum, Lampen oder alle; an oder aus, Helligkeit, Farbtemperatur oder Farbe), spätere

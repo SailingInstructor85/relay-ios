@@ -2,6 +2,14 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.21 (2026-12-05)
+
+**Geändert**
+- Licht und Heizung in Smart Home sind jetzt nutzbar: Die nötige Fassung des Gateways läuft seit dem 05.12.2026 am PC. Der Hinweis bei 0.4.20, dass das Gateway die Befehle noch nicht kennt, gilt nicht mehr.
+- An der App selbst ändert diese Version nichts. Wer 0.4.20 hat, muss nicht aktualisieren.
+
+Hinweis: Geprüft ist bisher, dass der PC die Heizung abfragen kann (Ist-Temperatur und Sollwert von Wohnzimmer und Badezimmer kommen an) und dass er die Licht-Befehle kennt. Eine Lampe geschaltet oder einen Sollwert gestellt hat noch niemand, auch nicht auf einem iPhone. Bitte beim ersten Mal auf die Rückmeldung über der Liste achten.
+
 ## 0.4.20 (2026-12-05)
 
 **Neu**

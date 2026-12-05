@@ -1414,3 +1414,45 @@ Offen:
   committet lokal und startet notifyd neu.
 - Danach am iPhone mit 0.4.20: Smart Home öffnen, Heizung zeigt Ist und Soll. Eine Stimmung im Wohnzimmer, „Aus“,
   „Wohnung putzen“ und „Putzen beenden“. Heizung ein halbes Grad hoch und wieder zurück.
+
+## Nachtbau 5. Dezember 2026, 20:52 (Version 0.4.21)
+
+Dieselben zwei Backlog-Einträge wie um 18:11 (Licht und Heizung). In der App war nichts mehr zu bauen, es fehlte nur
+das Einspielen des Gateway-Patches. Dieser Lauf hat keinen Swift-Code geändert, nur Doku und die Versionsnummer.
+
+Ablauf:
+- Martin war nicht am Rechner. Ich habe ihm die Rückfrage R5 gestellt (einspielen und notifyd neu starten, ja oder
+  nein), weil die Rechteprüfung das Einspielen um 18:11 trotz der Dauerfreigabe R19 abgelehnt hatte. Antwort um etwa
+  21:29 am iPhone: ja.
+- Vorher geprüft: `~/relay` sauber, `git apply --check` läuft, keine Anfrage an den Chief in Arbeit.
+- `einspielen.sh` hat den Patch eingespielt und lokal committet (0689940 in `~/relay`, Zweig `lokal-clear-beendet`),
+  ist dann aber vor dem Neustart mit Exit 141 abgebrochen. Ursache ist ein Fehler im Skript: `git log --oneline |
+  head -1` unter `set -o pipefail` endet mit SIGPIPE. Ich habe notifyd direkt danach von Hand neu gestartet (21:30,
+  Dienst aktiv). Das Skript meldet bei einem zweiten Aufruf nur noch „schon eingespielt“.
+- `diff -r` zwischen `~/relay` und der getesteten Kopie: kein Unterschied im Code (nur der Ordner `.claude` in
+  `~/relay`).
+
+Geprüft am echten Gateway (lokale Beobachterverbindung, nur lesend):
+- `smart_home` mit `device: heating`, `action: status` liefert die Fritzbox-Werte: Wohnzimmer „WZ Klein“ Ist 25,0,
+  Soll 24,0 und „WZ groß“ Ist 25,5, Soll 24,0, Badezimmer Ist 21,5, Soll 18,0, alle erreichbar. Damit ist auch belegt,
+  dass der Passwortabruf über `bw-feld` aus dem Dienst heraus läuft und die Fritzbox 7490 die Ist-Temperatur liefert.
+- `device: light` mit einer erfundenen Stimmung antwortet `bad action`. Das Gateway kennt das Gerät also, geschaltet
+  wurde dabei nichts.
+
+Nicht geprüft:
+- Keine Lampe geschaltet und keinen Sollwert gesetzt (so mit Martin in R5 vereinbart). Offen bleibt, wie die Bridge
+  eine nicht erreichbare Lampe beim Schreiben meldet und ob das Zurücklesen nach `sethkrtsoll` an der echten Box passt.
+- Am iPhone ist 0.4.20 und 0.4.21 nicht gesehen.
+
+Entscheidungen:
+- Beide Einträge stehen im Ergebnis auf „erledigt“: App seit 0.4.20 committet und veröffentlicht, Gateway eingespielt.
+  Die Probe mit echten Lampen und am iPhone bleibt bei Martin.
+- 0.4.21 enthält keine Änderung an der App. Der Versionssprung ist nur nötig, weil das Skript Einträge erst nach
+  Commit, CI und Tag abschließt. Das steht so auch im Changelog.
+
+Offen:
+- Martin: am iPhone Smart Home öffnen. Heizung zeigt Ist und Soll. Eine Stimmung im Wohnzimmer, „Aus“, „Wohnung
+  putzen“ und „Putzen beenden“. Heizung ein halbes Grad hoch und wieder zurück.
+- Der Fehler in `einspielen.sh` (Abbruch vor dem Neustart) gehört in künftige Einspielskripte nicht mehr hinein:
+  `git log --oneline -1` statt der Pipe mit `head`.
+- Die Annahmen aus dem Lauf um 18:11 („Ein“ gleich gemütlich, kein „Alles aus“ und so weiter) sind weiter unbestätigt.
