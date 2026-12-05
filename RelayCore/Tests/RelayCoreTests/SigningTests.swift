@@ -269,8 +269,34 @@ final class SigningTests: XCTestCase {
         XCTAssertEqual(UpdatePrompt.title("0.4.18"), "Neue Version 0.4.18, jetzt aktualisieren?")
         XCTAssertTrue(UpdatePrompt.message.contains("My Apps"))
         XCTAssertTrue(UpdatePrompt.message.contains("nach unten ziehen"))
-        XCTAssertTrue(UpdatePrompt.message.contains("WLAN mit LocalDevVPN"))
+        XCTAssertTrue(UpdatePrompt.message.hasPrefix("Relay schaltet LocalDevVPN ein und öffnet dann SideStore."))
+        XCTAssertTrue(UpdatePrompt.message.contains("WLAN"))
         XCTAssertEqual(UpdatePrompt.updateLabel, "Aktualisieren")
         XCTAssertEqual(UpdatePrompt.laterLabel, "Später")
+    }
+
+    // MARK: Weg zum Update (2026-12-06: LocalDevVPN einschalten, dann SideStore)
+
+    func testUpdateRouteStartsLocalDevVPNThenSideStore() {
+        XCTAssertEqual(UpdateRoute.vpnThenStoreURL, "localdevvpn://enable?scheme=sidestore")
+        XCTAssertEqual(UpdateRoute.storeScheme, "sidestore")
+        XCTAssertEqual(UpdateRoute.steps, [UpdateRoute.Step(name: "localdevvpn", url: "localdevvpn://enable?scheme=sidestore"),
+                                           UpdateRoute.Step(name: "sidestore", url: "sidestore://")])
+        // Jeder Link muss sich als URL bauen lassen, sonst überspringt die App ihn still.
+        for step in UpdateRoute.steps { XCTAssertNotNil(URL(string: step.url), step.url) }
+        XCTAssertEqual(URL(string: UpdateRoute.vpnThenStoreURL)?.host, "enable")
+    }
+
+    func testUpdateRouteNotes() {
+        // LocalDevVPN ging auf: nichts zu melden.
+        XCTAssertNil(UpdateRoute.note(opened: true, index: 0))
+        // LocalDevVPN ging nicht auf: noch still, erst SideStore versuchen.
+        XCTAssertNil(UpdateRoute.note(opened: false, index: 0))
+        // Nur SideStore ging auf: VPN von Hand.
+        XCTAssertEqual(UpdateRoute.note(opened: true, index: 1), UpdateRoute.vpnFailed)
+        XCTAssertTrue(UpdateRoute.vpnFailed.contains("von Hand"))
+        // Nichts ging auf.
+        XCTAssertEqual(UpdateRoute.note(opened: false, index: 1), UpdateRoute.failed)
+        XCTAssertTrue(UpdateRoute.failed.contains("von hier öffnen"))
     }
 }

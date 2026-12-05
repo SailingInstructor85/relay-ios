@@ -224,11 +224,53 @@ public enum AppUpdate {
     public static func title(_ version: String) -> String { "Update \(version) verfügbar" }
 }
 
+/// Weg zum Update (2026-12-06): erst LocalDevVPN einschalten, dann SideStore öffnen.
+///
+/// Eine iOS-App kann das VPN einer anderen App nicht selbst schalten. LocalDevVPN bringt dafür ein eigenes URL-Schema
+/// mit (`LocalDevVPN/Info.plist`: Schema `localdevvpn`; `LocalDevVPNApp.swift`, `handleURL`: `localdevvpn://enable`
+/// startet den Tunnel, mit `?scheme=<name>` öffnet LocalDevVPN eine Sekunde später `<name>://`; im Quellcode seit
+/// Commit 90cce22 vom 18.12.2025, Version 1.1.5, gelesen am Stand ea9a6f4, Version 1.4.0). Relay ruft also
+/// `localdevvpn://enable?scheme=sidestore` auf: VPN an, danach kommt SideStore nach vorn. Ein Kurzbefehl ist nicht nötig.
+/// Lässt sich der Link nicht öffnen (LocalDevVPN fehlt oder ist älter), bleibt der alte Weg: nur `sidestore://`.
+/// Grenze: Der Rücksprung von LocalDevVPN kennt nur das nackte Schema, einen Pfad wie `install?url=` reicht er nicht durch.
+public enum UpdateRoute {
+    /// Ein Versuch der Kette: `name` geht ins Nutzungsprotokoll, `url` wird geöffnet.
+    public struct Step: Equatable, Sendable {
+        public let name: String
+        public let url: String
+        public init(name: String, url: String) {
+            self.name = name
+            self.url = url
+        }
+    }
+
+    /// Schema von SideStore ohne `://`, aus `AppUpdate.storeURL`, damit beide Stellen zusammenpassen.
+    public static var storeScheme: String { AppUpdate.storeURL.components(separatedBy: "://").first ?? "sidestore" }
+    public static var vpnThenStoreURL: String { "localdevvpn://enable?scheme=" + storeScheme }
+
+    /// Der Reihe nach versuchen, der erste Link, der sich öffnen lässt, gewinnt.
+    public static var steps: [Step] {
+        [Step(name: "localdevvpn", url: vpnThenStoreURL), Step(name: "sidestore", url: AppUpdate.storeURL)]
+    }
+
+    /// LocalDevVPN ließ sich nicht aufrufen, SideStore ist trotzdem offen.
+    public static let vpnFailed = "LocalDevVPN ließ sich von Relay aus nicht einschalten. Verbinde es bitte von Hand, sonst scheitert das Update in SideStore."
+    /// Keiner der Links ließ sich öffnen.
+    public static let failed = "Weder LocalDevVPN noch SideStore ließen sich von hier öffnen. Öffne bitte zuerst LocalDevVPN, dann SideStore von Hand."
+
+    /// Meldung nach dem Versuch `index` der Kette (`opened`: Link ging auf), nil wenn nichts zu sagen ist.
+    public static func note(opened: Bool, index: Int) -> String? {
+        if !opened { return index >= steps.count - 1 ? failed : nil }
+        return index == 0 ? nil : vpnFailed
+    }
+}
+
 /// Pop-up beim Öffnen der App, wenn in der Quelle eine neuere Version liegt (2026-12-02).
 ///
 /// Je Version fragt Relay einmal. Nach einer Antwort („Aktualisieren“ oder „Später“) ist für diese Version 24 Stunden
 /// Ruhe, eine noch neuere Version fragt sofort wieder. Die Zeile unter „Mehr“ und in den Einstellungen bleibt davon
-/// unberührt. Sprungziel ist nur `sidestore://`: Einen Link auf „My Apps“ hat SideStore nicht (develop 4f3d18d,
+/// unberührt. „Aktualisieren“ geht über `UpdateRoute` (LocalDevVPN ein, dann SideStore). In SideStore selbst ist das
+/// Ziel nur `sidestore://`: Einen Link auf „My Apps“ hat SideStore nicht (develop 4f3d18d,
 /// `URLHandler.swift`), und `sidestore://install?url=` ist am Gerät noch nicht darauf geprüft, ob die Daten der App
 /// (SSH-Schlüssel) dabei bleiben.
 public enum UpdatePrompt {
@@ -236,7 +278,7 @@ public enum UpdatePrompt {
     public static let snooze: TimeInterval = 24 * 3600
     public static let updateLabel = "Aktualisieren"
     public static let laterLabel = "Später"
-    public static let message = "Relay öffnet SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Nur im WLAN mit LocalDevVPN."
+    public static let message = "Relay schaltet LocalDevVPN ein und öffnet dann SideStore. Dort unter „My Apps“ einmal nach unten ziehen, dann bei Relay „Update“ tippen. Nur im WLAN mit LocalDevVPN."
 
     public static func title(_ version: String) -> String { "Neue Version \(version), jetzt aktualisieren?" }
 

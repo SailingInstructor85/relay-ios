@@ -290,7 +290,7 @@ final class TabTests: RelayTestCase {
     }
 
     /// Signatur läuft in zweieinhalb Tagen ab (künstliches Datum): Der Hinweis steht oben in der App und nennt das WLAN.
-    /// Dazu liegt in der Quelle eine neuere Version: „Mehr“ zeigt die Zeile mit „SideStore öffnen“ und den Satz zum WLAN.
+    /// Dazu liegt in der Quelle eine neuere Version: „Mehr“ zeigt die Zeile mit „Aktualisieren“ und den Satz zum WLAN.
     /// In den Einstellungen steht das Ablaufdatum, und es geht mit dem Nutzungsprotokoll an den PC.
     /// Beim Öffnen fragt zuerst das Pop-up „Neue Version 9.9.9, jetzt aktualisieren?“. „Später“ schließt es, die Zeilen
     /// zum Update bleiben stehen (auch im Abschnitt „Status“ der Einstellungen).
@@ -376,7 +376,8 @@ final class TabTests: RelayTestCase {
         shot("einstellungen-signatur-bestaetigt")
     }
 
-    /// Das Pop-up zum Update kommt je Version nur einmal: „Aktualisieren“ schließt es, und nach einem Neustart der App
+    /// Das Pop-up zum Update kommt je Version nur einmal: „Aktualisieren“ schließt es und versucht LocalDevVPN und
+    /// SideStore zu öffnen (im Simulator gibt es beide nicht, „Mehr“ sagt das). Nach einem Neustart der App
     /// (Einstellungen bleiben) fragt Relay für dieselbe Version nicht noch einmal. Die Zeile unter „Mehr“ bleibt.
     func test15_UpdatePopupNurEinmalJeVersion() {
         launch(extraEnv: ["RELAY_UI_UPDATE": "9.9.9"])
@@ -385,9 +386,14 @@ final class TabTests: RelayTestCase {
         XCTAssertTrue(alert.buttons["Später"].exists, "Knopf „Später“ fehlt im Pop-up")
         alert.buttons["Aktualisieren"].tap()
         settle(1)
-        // SideStore gibt es im Simulator nicht: Die App bleibt vorn, das Pop-up ist weg.
+        // LocalDevVPN und SideStore gibt es im Simulator nicht: Die App bleibt vorn, das Pop-up ist weg.
         XCTAssertFalse(app.alerts.firstMatch.exists, "Pop-up bleibt nach „Aktualisieren“ stehen")
         XCTAssertTrue(waitHome(60), "Startbildschirm nicht geladen")
+        // Die Kette (erst LocalDevVPN, dann SideStore) ist durchgelaufen und sagt, dass sich keins von beiden öffnen ließ.
+        showTab(Self.tabMore)
+        XCTAssertTrue(id("updateRow").waitForExistence(timeout: 5), "Zeile zum Update fehlt in „Mehr“")
+        expect("Weder LocalDevVPN noch SideStore ließen sich von hier öffnen", 5)
+        shot("mehr-update-weg-gescheitert")
         app.terminate()
         launch(keep: true, extraEnv: ["RELAY_UI_UPDATE": "9.9.9"])
         XCTAssertTrue(waitHome(60), "App nach dem Neustart nicht verbunden")

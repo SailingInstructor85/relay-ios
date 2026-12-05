@@ -97,7 +97,7 @@ final class AppHealth: ObservableObject {
         if next != prompt { prompt = next }
     }
 
-    /// Antwort auf das Pop-up. Beide Antworten merken sich Version und Zeitpunkt, „Aktualisieren“ öffnet dazu SideStore.
+    /// Antwort auf das Pop-up. Beide Antworten merken sich Version und Zeitpunkt, „Aktualisieren“ schaltet dazu LocalDevVPN ein und öffnet SideStore (`openUpdate`).
     func answerPrompt(update go: Bool) {
         guard let v = prompt ?? update else { return }
         let d = UserDefaults.standard
@@ -106,7 +106,7 @@ final class AppHealth: ObservableObject {
         prompt = nil
         UsageRecorder.shared.record("app", go ? "update-popup aktualisieren" : "update-popup später", detail: v)
         // Das Blatt „Rückfrage jetzt“ hat auf das Pop-up gewartet. Führt der Weg nach SideStore, kommt es beim Zurückkehren.
-        if go { openStore() } else { AppModel.shared.offerQuestionPrompt() }
+        if go { openUpdate() } else { AppModel.shared.offerQuestionPrompt() }
     }
 
     private static func readExpiry() -> Date? {
@@ -163,6 +163,35 @@ final class AppHealth: ObservableObject {
         offerPrompt()
     }
 
+    /// Weg zum Update (RelayCore `UpdateRoute`): LocalDevVPN einschalten und von dort nach SideStore springen. Geht der
+    /// Link nicht auf, SideStore direkt öffnen und sagen, dass das VPN von Hand an muss.
+    func openUpdate() {
+        storeNote = nil
+        openUpdateStep(0)
+    }
+
+    private func openUpdateStep(_ index: Int) {
+        let steps = UpdateRoute.steps
+        guard index < steps.count else { return }
+        let step = steps[index]
+        guard let url = URL(string: step.url) else { updateStepDone(index, opened: false); return }
+        UIApplication.shared.open(url, options: [:]) { ok in
+            Task { @MainActor in AppHealth.shared.updateStepDone(index, opened: ok) }
+        }
+    }
+
+    private func updateStepDone(_ index: Int, opened: Bool) {
+        let steps = UpdateRoute.steps
+        if let note = UpdateRoute.note(opened: opened, index: index) { storeNote = note }
+        if opened {
+            UsageRecorder.shared.record("app", "update-weg", detail: steps[index].name)
+        } else if index + 1 < steps.count {
+            openUpdateStep(index + 1)
+        } else {
+            UsageRecorder.shared.record("app", "update-weg", detail: "nichts geöffnet")
+        }
+    }
+
     func openStore() {
         UsageRecorder.shared.record("app", "sidestore öffnen")
         guard let url = URL(string: AppUpdate.storeURL) else { return }
@@ -212,17 +241,18 @@ struct SigningBanner: View {
     }
 }
 
-/// Zeile im Abschnitt „Status“ der Einstellungen, wenn eine neuere Version in der Quelle liegt. Ein Tipp öffnet SideStore.
+/// Zeile im Abschnitt „Status“ der Einstellungen, wenn eine neuere Version in der Quelle liegt. Ein Tipp geht denselben
+/// Weg wie „Aktualisieren“ im Pop-up (LocalDevVPN ein, dann SideStore).
 struct UpdateStatusRow: View {
     @ObservedObject private var health = AppHealth.shared
 
     var body: some View {
         if let v = health.update {
-            Button { health.openStore() } label: {
+            Button { health.openUpdate() } label: {
                 HStack {
                     Text(AppUpdate.title(v)).foregroundStyle(.primary)
                     Spacer()
-                    Text(AppUpdate.storeLabel).foregroundStyle(.secondary)
+                    Text(UpdatePrompt.updateLabel).foregroundStyle(.secondary)
                 }
             }
             .accessibilityIdentifier("statusUpdate")
@@ -268,7 +298,7 @@ struct UpdateCard: View {
         if let v = health.update {
             VStack(alignment: .leading, spacing: 4) {
                 MoreGroup {
-                    MoreRow(title: AppUpdate.title(v), symbol: "arrow.down.circle", detail: AppUpdate.storeLabel) { health.openStore() }
+                    MoreRow(title: AppUpdate.title(v), symbol: "arrow.down.circle", detail: UpdatePrompt.updateLabel) { health.openUpdate() }
                         .accessibilityIdentifier("updateRow")
                 }
                 Text(health.storeNote ?? AppUpdate.hint).font(RelayFont.bodySmall).foregroundStyle(RelayColor.onSurfaceVariant)
