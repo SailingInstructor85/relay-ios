@@ -51,6 +51,7 @@ struct ProfileView: View {
                 Text("Keine Karten- oder IBAN-Nummern: der Desktop weist sie ab.")
             }
         }
+        .keyboardHideBar()
         .navigationTitle("Profil")
         .task { await load() }
     }

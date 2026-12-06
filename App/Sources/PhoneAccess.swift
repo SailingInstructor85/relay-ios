@@ -485,6 +485,7 @@ struct PhoneAccessView: View {
                 Text("Agenten nennen den Ordner beim kurzen Namen. Google Drive erscheint in der Auswahl, wenn die Google-Drive-App installiert und in der Dateien-App als Speicherort aktiv ist. Keine Zugangsdaten in Relay.")
             }
         }
+        .keyboardHideBar()
         .navigationTitle("Telefonzugriff")
         .onAppear { UsageRecorder.shared.screen("telefonzugriff") }
         .sheet(isPresented: $picking) { FolderPicker { url in Task { @MainActor in PhoneAccessStore.shared.addFolder(url) } }.ignoresSafeArea() }

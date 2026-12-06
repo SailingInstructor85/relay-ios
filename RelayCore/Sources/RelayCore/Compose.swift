@@ -532,6 +532,33 @@ public enum KeyboardBar {
 
     /// Der Knopf erscheint nur bei offener Tastatur. Im Lesemodus gibt es keine Eingabe, also auch keinen Knopf.
     public static func showsHideButton(keyboardOpen: Bool, reading: Bool) -> Bool { keyboardOpen && !reading }
+
+    // Seit 0.4.23 gibt es den Knopf in jeder Ansicht mit Eingabefeld, nicht nur im Chat (Martin, 06.12.2026). Ob die
+    // Tastatur offen ist, liest die App dafür aus der Lage der Tastatur auf dem Bildschirm, nicht aus dem Fokus eines
+    // einzelnen Felds.
+
+    /// Ab dieser sichtbaren Höhe gilt die Tastatur als offen. Die schmale Leiste, die iOS bei angeschlossener
+    /// Hardware-Tastatur zeigt (rund 55 bis 70 pt), zählt nicht; die kleinste Bildschirmtastatur des iPhones (quer)
+    /// ist deutlich höher.
+    public static let minOpenHeight: Double = 120
+
+    /// Wie viel von der Tastatur auf dem Bildschirm zu sehen ist. `keyboardTop` ist die Oberkante der Tastatur in
+    /// Bildschirmkoordinaten; fährt sie heraus, liegt die Oberkante am oder unter dem unteren Rand.
+    public static func visibleHeight(screenHeight: Double, keyboardTop: Double, keyboardHeight: Double) -> Double {
+        guard screenHeight > 0, keyboardHeight > 0 else { return 0 }
+        return max(0, min(keyboardHeight, screenHeight - keyboardTop))
+    }
+
+    /// Ist die Bildschirmtastatur offen (und damit der Knopf „Tastatur ausblenden“ nötig)?
+    public static func isOpen(screenHeight: Double, keyboardTop: Double, keyboardHeight: Double) -> Bool {
+        visibleHeight(screenHeight: screenHeight, keyboardTop: keyboardTop, keyboardHeight: keyboardHeight) >= minOpenHeight
+    }
+
+    /// Die Tastatur geht zu, sobald die Seite wechselt: anderer Tab oder ein anderer Stapel von Unterseiten (zurück
+    /// ins Hauptmenü, weiter in eine Unterseite). Bleibt beides gleich, bleibt sie offen.
+    public static func closesOnLeave<Tab: Equatable, Page: Equatable>(oldTab: Tab, newTab: Tab, oldPath: [Page], newPath: [Page]) -> Bool {
+        oldTab != newTab || oldPath != newPath
+    }
 }
 
 /// Befehlsmenü an der Eingabeleiste des Chats: ersetzt die frühere Chipzeile. Oben die eingestellten Befehle des

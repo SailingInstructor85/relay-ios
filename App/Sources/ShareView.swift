@@ -83,6 +83,7 @@ struct ShareView: View {
                 if !progress.isEmpty { Section { Text(progress).font(.footnote) } }
                 if let e = error { Section { Text(e).foregroundStyle(.red).font(.footnote) } }
             }
+            .keyboardHideBar()
             .navigationTitle("In Relay öffnen")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

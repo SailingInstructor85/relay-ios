@@ -353,6 +353,45 @@ final class KeyboardBarTests: XCTestCase {
         XCTAssertFalse(KeyboardBar.showsHideButton(keyboardOpen: false, reading: false))
         XCTAssertFalse(KeyboardBar.showsHideButton(keyboardOpen: true, reading: true))
     }
+
+    /// Offene Tastatur auf einem iPhone (Bildschirm 844 pt hoch, Tastatur 336 pt): voll sichtbar, also offen.
+    func testOpenKeyboardIsOpen() {
+        XCTAssertEqual(KeyboardBar.visibleHeight(screenHeight: 844, keyboardTop: 508, keyboardHeight: 336), 336)
+        XCTAssertTrue(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 508, keyboardHeight: 336))
+        // quer: niedrige Tastatur, zählt trotzdem
+        XCTAssertTrue(KeyboardBar.isOpen(screenHeight: 390, keyboardTop: 190, keyboardHeight: 200))
+    }
+
+    /// Herausgefahren liegt die Oberkante am unteren Rand oder darunter: nichts sichtbar, also zu.
+    func testHiddenKeyboardIsClosed() {
+        XCTAssertEqual(KeyboardBar.visibleHeight(screenHeight: 844, keyboardTop: 844, keyboardHeight: 336), 0)
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 844, keyboardHeight: 336))
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 900, keyboardHeight: 336))
+        // unbekannte Maße: nicht offen
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 0, keyboardTop: 0, keyboardHeight: 336))
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 844, keyboardHeight: 0))
+    }
+
+    /// Die Leiste einer Hardware-Tastatur ist keine offene Tastatur: kein Knopf.
+    func testHardwareKeyboardBarIsNotOpen() {
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 789, keyboardHeight: 55))
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 774, keyboardHeight: 70))
+    }
+
+    /// Halb herausgefahren (beim Wegwischen): Es zählt nur der sichtbare Teil.
+    func testPartlyVisibleKeyboard() {
+        XCTAssertEqual(KeyboardBar.visibleHeight(screenHeight: 844, keyboardTop: 744, keyboardHeight: 336), 100)
+        XCTAssertFalse(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 744, keyboardHeight: 336))
+        XCTAssertTrue(KeyboardBar.isOpen(screenHeight: 844, keyboardTop: 644, keyboardHeight: 336))
+    }
+
+    /// Seitenwechsel schließt die Tastatur: anderer Tab, zurück ins Hauptmenü, weiter in eine Unterseite.
+    func testLeavingAPageClosesTheKeyboard() {
+        XCTAssertTrue(KeyboardBar.closesOnLeave(oldTab: "mehr", newTab: "heute", oldPath: [String](), newPath: []))
+        XCTAssertTrue(KeyboardBar.closesOnLeave(oldTab: "mehr", newTab: "mehr", oldPath: ["jarvis"], newPath: []))
+        XCTAssertTrue(KeyboardBar.closesOnLeave(oldTab: "heute", newTab: "heute", oldPath: [], newPath: ["jarvis"]))
+        XCTAssertFalse(KeyboardBar.closesOnLeave(oldTab: "mehr", newTab: "mehr", oldPath: ["jarvis"], newPath: ["jarvis"]))
+    }
 }
 
 final class CommandMenuTests: XCTestCase {

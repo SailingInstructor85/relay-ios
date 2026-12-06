@@ -25,6 +25,7 @@ struct ScreenView: View {
                     Color.clear.frame(height: 1).id("end")
                 }
                 .background(Color.black)
+                .keyboardHideOverlay()
                 .onChange(of: text) { _, _ in proxy.scrollTo("end", anchor: .bottomLeading) }
             }
             if let m = menu { MenuCard(menu: m, session: session) { await refresh() }.padding(.vertical, 6) }

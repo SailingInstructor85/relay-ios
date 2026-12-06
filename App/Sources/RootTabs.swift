@@ -30,6 +30,8 @@ struct RootTabs: View {
             UsageRecorder.shared.record("app", "tab", detail: t.rawValue)
             // Posteingang verlassen: Was dort stand, gilt beim nächsten Besuch nicht mehr als neu.
             if old == .inbox { InboxStore.shared.visited() }
+            // Tabwechsel: Die Tastatur des verlassenen Tabs geht zu.
+            if KeyboardBar.closesOnLeave(oldTab: old, newTab: t, oldPath: [Route](), newPath: []) { KeyboardWatch.hide() }
         }
         .onChange(of: model.showDormant) { _, _ in Task { await model.refresh() } }
         .onChange(of: model.showBackground) { _, _ in Task { await model.refresh() } }

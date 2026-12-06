@@ -67,6 +67,8 @@ struct JarvisView: View {
     @AppStorage(DictationPause.key) private var pauseSeconds = DictationPause.standard
     @AppStorage(SpeechPrefs.recogKey) private var recog = "auto"
     @FocusState private var inputFocused: Bool
+    /// Ist die Bildschirmtastatur offen? Dann steht der Knopf „Tastatur ausblenden“ rechts unten über dem Verlauf.
+    @ObservedObject private var keyboard = KeyboardWatch.shared
     @State private var teaching = false
     @State private var confirmClear = false
     /// Füllstand des Gesprächs am PC (RPC `jarvis_context`); nil, solange das Gateway ihn nicht liefert.
@@ -179,7 +181,16 @@ struct JarvisView: View {
                     }
                 })
                 // nur wenn hochgescrollt ist: runder Knopf rechts unten über dem Verlauf, ein Tipp scrollt ans Ende
-                .overlay(alignment: .bottomTrailing) { if showJump { jumpButton(proxy) } }
+                // Darunter, direkt über der Eingabe, bei offener Tastatur der Knopf „Tastatur ausblenden“ (wie im
+                // Sitzungs-Chat: Er liegt über dem Verlauf, nicht über Mikrofon, Büroklammer und Senden).
+                .overlay(alignment: .bottomTrailing) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        if showJump { jumpButton(proxy) }
+                        if keyboard.open { HideKeyboardButton().padding(.trailing, 10).padding(.bottom, 2) }
+                    }
+                }
+                // Wischen nach unten bis in die Tastatur schiebt sie weg
+                .scrollDismissesKeyboard(.interactively)
                 // Neuer Inhalt (eigene Nachricht, einlaufende Antwort, Rückmeldung, wartende Nachricht, Diktat): ans
                 // Ende, solange man vorher unten war. Wer hochgescrollt hat, bleibt dort stehen.
                 .onChange(of: turns.last?.a) { _, _ in follow(proxy) }
@@ -280,7 +291,8 @@ struct JarvisView: View {
         }
         .onChange(of: inputFocused) { _, focused in if focused { model.warmJarvis() } }
         .onAppear { JarvisInbox.shared.visible = true }
-        .onDisappear { JarvisInbox.shared.visible = false; stopVoice() }
+        // Beim Verlassen geht die Tastatur zu (der Text im Feld bleibt als Entwurf). Sie blieb sonst im Hauptmenü stehen.
+        .onDisappear { JarvisInbox.shared.visible = false; stopVoice(); inputFocused = false; KeyboardWatch.hide() }
         .onChange(of: voice.speaking) { _, s in if !s { if toSpeak.isEmpty { releaseIfDone() } else { speakPending() } } }
         .onChange(of: voice.listening) { _, l in if !l { speakPending() } }
         // eine Rückmeldung des Chiefs ist eingetroffen (`jarvis_say`): in den Verlauf und vorlesen
@@ -1017,6 +1029,7 @@ struct TeachRecognitionView: View {
                     }
                 }
             }
+            .keyboardHideBar()
             .navigationTitle("Erkennung korrigieren")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

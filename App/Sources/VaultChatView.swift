@@ -43,6 +43,7 @@ struct VaultChatView: View {
                     }
                 }
                 .listStyle(.insetGrouped)
+                .keyboardHideOverlay()
                 .onChange(of: items.count) { _, _ in if let last = items.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
             }
             if let e = error {

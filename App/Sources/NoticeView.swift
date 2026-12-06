@@ -124,6 +124,7 @@ struct NoticeView: View {
                 Text("Keine Hinweise in den letzten \(NoticeLogic.keepDays) Tagen.").foregroundStyle(.secondary)
             }
         }
+        .keyboardHideBar()
         .navigationTitle(ref == nil ? "Hinweise" : (n?.source.isEmpty == false ? n!.source : "Hinweis"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if let n { ToolbarItem(placement: .topBarTrailing) { readMenu(n, Rueckfrage.question(n)) } } }

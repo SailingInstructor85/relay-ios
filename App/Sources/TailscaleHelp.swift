@@ -139,6 +139,7 @@ struct TailscaleSettingsView: View {
                 Text("4. Hier „Jetzt ausprobieren“ tippen. iOS fragt beim ersten Mal, ob Relay Kurzbefehle starten darf.")
             }.font(.callout)
         }
+        .keyboardHideBar()
         .navigationTitle("Tailscale")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { UsageRecorder.shared.screen("tailscale") }

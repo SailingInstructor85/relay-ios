@@ -238,6 +238,7 @@ struct ReportBugView: View {
                 }
                 if let error { Section { Text(error).foregroundStyle(.red).font(.callout) } }
             }
+            .keyboardHideBar()
             .navigationTitle(UsageReport.sendLabel)
             .navigationBarTitleDisplayMode(.inline)
             // die Beschreibung übersteht Absturz und Beenden der App; gelöscht wird sie mit dem Senden

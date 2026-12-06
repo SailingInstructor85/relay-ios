@@ -552,6 +552,59 @@ final class InfoTests: RelayTestCase {
         shot("jarvis-wieder-am-ende")
     }
 
+    /// Tastatur im Jarvis-Feld und auf „Heute“ (Martin, 06.12.2026): Bei offener Tastatur steht der Knopf „Tastatur
+    /// ausblenden“ über der Eingabe, verdeckt weder Senden noch Mikrofon und schließt sie mit einem Tipp, der Text
+    /// bleibt. Beim Verlassen des Jarvis-Felds geht die Tastatur von selbst zu (vorher blieb sie im Hauptmenü stehen).
+    func test35_KeyboardHidesEverywhere() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        XCTAssertFalse(id("hideKeyboard").exists, "Knopf Tastatur ausblenden steht da, obwohl die Tastatur zu ist")
+        typeInto("jarvisInput", "Bleibt im Feld")
+        settle(0.8)
+        XCTAssertTrue(app.keyboards.count > 0, "Tastatur im Jarvis-Feld nicht offen")
+        XCTAssertTrue(id("hideKeyboard").waitForExistence(timeout: 4), "Knopf Tastatur ausblenden fehlt im Jarvis-Feld")
+        shot("jarvis-tastatur-offen")
+        let hide = id("hideKeyboard").frame, send = id("jarvisSend").frame, mic = id("jarvisMic").frame, field = id("jarvisInput").frame
+        XCTAssertFalse(hide.intersects(send), "Knopf überdeckt Senden: \(hide) / \(send)")
+        XCTAssertFalse(hide.intersects(mic), "Knopf überdeckt Mikrofon: \(hide) / \(mic)")
+        XCTAssertFalse(hide.intersects(field), "Knopf überdeckt das Eingabefeld: \(hide) / \(field)")
+        XCTAssertGreaterThanOrEqual(hide.height, 43, "Tippfläche zu klein: \(hide)")
+        XCTAssertTrue(id("jarvisSend").isHittable, "Senden bei offener Tastatur nicht antippbar")
+        XCTAssertTrue(id("hideKeyboard").isHittable, "Knopf Tastatur ausblenden nicht antippbar")
+        tapID("hideKeyboard")
+        settle(1)
+        XCTAssertEqual(app.keyboards.count, 0, "Tastatur nach dem Knopf noch offen")
+        XCTAssertFalse(id("hideKeyboard").exists, "Knopf Tastatur ausblenden steht noch da, obwohl die Tastatur zu ist")
+        let value = id("jarvisInput").value as? String ?? ""
+        XCTAssertTrue(value.contains("Bleibt im Feld"), "Text weg: \(value)")
+        // Tastatur wieder auf, dann zurück ins Hauptmenü: Sie geht von selbst zu
+        id("jarvisInput").tap()
+        settle(0.8)
+        XCTAssertTrue(app.keyboards.count > 0, "Tastatur im Jarvis-Feld nicht wieder offen")
+        back()
+        settle(1.2)
+        shot("jarvis-verlassen-tastatur-zu")
+        XCTAssertEqual(app.keyboards.count, 0, "Tastatur nach dem Verlassen des Jarvis-Felds noch offen")
+        XCTAssertFalse(id("hideKeyboard").exists, "Knopf Tastatur ausblenden steht nach dem Verlassen noch da")
+        XCTAssertTrue(app.tabBars.buttons[Self.tabMore].waitForExistence(timeout: 5), "Tab-Leiste nach dem Jarvis-Feld nicht zurück")
+        // „Heute“: Auch dort gibt es den Knopf, über der Eingabeleiste und nicht über Senden
+        showTab(Self.tabToday)
+        settle(0.8)
+        typeInto("todayInput", "Frage")
+        settle(0.8)
+        XCTAssertTrue(app.keyboards.count > 0, "Tastatur auf Heute nicht offen")
+        XCTAssertTrue(id("hideKeyboard").waitForExistence(timeout: 4), "Knopf Tastatur ausblenden fehlt auf Heute")
+        shot("heute-tastatur-offen")
+        let hideToday = id("hideKeyboard").frame, sendToday = id("todaySend").frame, fieldToday = id("todayInput").frame
+        XCTAssertFalse(hideToday.intersects(sendToday), "Knopf überdeckt Senden auf Heute: \(hideToday) / \(sendToday)")
+        XCTAssertFalse(hideToday.intersects(fieldToday), "Knopf überdeckt das Eingabefeld auf Heute: \(hideToday) / \(fieldToday)")
+        tapID("hideKeyboard")
+        settle(1)
+        XCTAssertEqual(app.keyboards.count, 0, "Tastatur auf Heute nach dem Knopf noch offen")
+        XCTAssertFalse(id("hideKeyboard").exists, "Knopf Tastatur ausblenden steht auf Heute noch da")
+    }
+
     /// Ein Entwurf übersteht das Beenden der App: Getipptes und das, was ein laufendes Diktat bis dahin erkannt hat,
     /// stehen nach dem Neustart wieder im Jarvis-Feld. Nach dem Senden ist der Entwurf weg (Martin, 27.11.2026).
     func test32_DraftSurvivesRestart() {

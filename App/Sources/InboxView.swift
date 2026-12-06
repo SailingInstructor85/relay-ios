@@ -105,7 +105,7 @@ struct InboxView: View {
             }
             .padding(.bottom, 16)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .keyboardHideBar()
         .refreshable { await reload() }
         .relayRootTitle(AppTab.inbox.title)
         .toolbar {

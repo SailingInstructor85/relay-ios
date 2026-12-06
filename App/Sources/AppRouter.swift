@@ -66,6 +66,11 @@ struct TabStack<Root: View>: View {
                         .toolbar(route.hidesTabBar ? .hidden : .automatic, for: .tabBar)
                 }
         }
+        // Seitenwechsel im Stapel (zurück ins Hauptmenü, weiter in eine Unterseite): Die Tastatur geht zu. Vorher blieb
+        // sie nach dem Verlassen des Jarvis-Felds offen und ließ sich im Hauptmenü nicht schließen (Martin, 06.12.2026).
+        .onChange(of: router.path(tab)) { old, new in
+            if KeyboardBar.closesOnLeave(oldTab: tab, newTab: tab, oldPath: old, newPath: new) { KeyboardWatch.hide() }
+        }
     }
 }
 

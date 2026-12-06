@@ -86,6 +86,7 @@ struct SessionsView: View {
             }
             .listRowBackground(RelayColor.surfaceContainerLow)
         }
+        .keyboardHideBar()
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background { RelayColor.background.ignoresSafeArea() }

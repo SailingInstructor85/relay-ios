@@ -42,7 +42,7 @@ struct YourTurnView: View {
                 }
                 .padding(.vertical, 8)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .keyboardHideBar()
             .refreshable { await model.refresh(); await model.loadCloud() }
         }
         .relayRootTitle(AppTab.yourTurn.title)

@@ -15,7 +15,7 @@ struct RelayApp: App {
                 .preferredColorScheme(UITestMode.colorScheme) // nur im UI-Testmodus gesetzt, sonst nil (System)
                 .onOpenURL { model.receive($0) }
                 .onAppear {
-                    UsageRecorder.shared.appStarted(); AppHealth.shared.start(); model.start(); Outbox.shared.start(); model.requestNotificationPermission()
+                    UsageRecorder.shared.appStarted(); _ = KeyboardWatch.shared; AppHealth.shared.start(); model.start(); Outbox.shared.start(); model.requestNotificationPermission()
                     if let u = UITestMode.shareFile() { model.receive(u) }
                 }
                 .onChange(of: phase) { _, p in

@@ -35,7 +35,7 @@ struct TodayView: View {
                 }
                 .padding(.bottom, 16)
             }
-            .scrollDismissesKeyboard(.interactively)
+            .keyboardHideBar()
             .refreshable {
                 await model.refresh()
                 await calendar.refresh(model, force: true)

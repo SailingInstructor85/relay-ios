@@ -59,7 +59,7 @@ struct QuestionPromptSheet: View {
             }
             .padding(.horizontal, RelaySpace.page).padding(.top, 28).padding(.bottom, 12)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .keyboardHideBar()
         .safeAreaInset(edge: .bottom, spacing: 0) { answerBar(n, q) }
     }
 

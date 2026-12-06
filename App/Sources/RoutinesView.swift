@@ -291,6 +291,7 @@ struct NewRoutineSheet: View {
                 }
                 if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
             }
+            .keyboardHideBar()
             .navigationTitle("Neue Routine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

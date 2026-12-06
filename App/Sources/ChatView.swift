@@ -56,6 +56,8 @@ struct ChatView: View {
     @State private var viewer: RemoteRef?
     @State private var menuMessage: TMessage?
     @FocusState private var focused: Bool
+    /// Die Bildschirmtastatur ist offen, auch wenn ein anderes Feld sie geöffnet hat (etwa „Etwas anderes…“ in einer Rückfrage).
+    @ObservedObject private var keyboard = KeyboardWatch.shared
     /// Lesemodus: Navigationsleiste, Eingabezeile und Tastatur weg, der Verlauf füllt den Bildschirm (ReadingMode).
     @State private var reading = false
     /// Breite des Chats, daraus ergibt sich, wie breit der Titel im Kopf sein darf (ChatHeader.titleMaxWidth).
@@ -127,7 +129,7 @@ struct ChatView: View {
             }
             // „Tastatur ausblenden“ schwebt rechts unten über dem Verlauf, also direkt über dem Eingabefeld (ein Tipp)
             .overlay(alignment: .bottomTrailing) {
-                if KeyboardBar.showsHideButton(keyboardOpen: focused, reading: reading) { hideKeyboardButton }
+                if KeyboardBar.showsHideButton(keyboardOpen: focused || keyboard.open, reading: reading) { hideKeyboardButton }
             }
             if let sm = summary {
                 SummaryCard(state: sm, speaking: voice.speaking, onSpeak: { voice.speak($0) }, onStop: { voice.stopSpeaking() },
@@ -308,7 +310,7 @@ struct ChatView: View {
     /// Er erscheint nur bei offener Tastatur, rechts über dem Eingabefeld, und liegt nicht über Senden und Mikrofon.
     /// Text und laufendes Diktat bleiben, nur der Fokus geht. Tippfläche mindestens 44 pt.
     private var hideKeyboardButton: some View {
-        Button { focused = false } label: {
+        Button { focused = false; KeyboardWatch.hide() } label: {
             Image(systemName: "keyboard.chevron.compact.down").font(.callout.weight(.medium))
                 .foregroundStyle(RelayColor.onSurfaceVariant)
                 .frame(width: 36, height: 36)
@@ -1173,6 +1175,7 @@ struct ChatSearchView: View {
                 }
                 if searching { HStack { Spacer(); ProgressView(); Spacer() } }
             }
+            .keyboardHideBar()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Im Verlauf suchen")
             .task(id: query) {
                 try? await Task.sleep(nanoseconds: 450_000_000)
