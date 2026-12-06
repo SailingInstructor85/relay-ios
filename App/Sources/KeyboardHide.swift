@@ -18,8 +18,8 @@ final class KeyboardWatch: ObservableObject {
         for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { note in
                 let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
-                let screen = (note.object as? UIScreen)?.bounds.height
-                MainActor.assumeIsolated { KeyboardWatch.shared.moved(to: frame, screen: screen) }
+                let screen = note.object as? UIScreen
+                MainActor.assumeIsolated { KeyboardWatch.shared.moved(to: frame, screen: screen?.bounds.height) }
             })
         }
         observers.append(center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
