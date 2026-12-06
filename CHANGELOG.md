@@ -2,6 +2,21 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.23 (2026-12-06)
+
+**Neu**
+- Den Knopf „Tastatur ausblenden“ gibt es jetzt überall, wo du tippen kannst, nicht nur im Sitzungs-Chat: im Jarvis-Feld, auf „Heute“, in „Dein Zug“, im Posteingang, in der Suche, bei Hinweisen, in den Einstellungen und in den Blättern mit Eingabefeld. Er erscheint, sobald die Tastatur offen ist, und verdeckt weder Senden noch Mikrofon.
+- Wischen nach unten schließt die Tastatur jetzt in all diesen Ansichten.
+
+**Geändert**
+- Beim Wechsel der Seite geht die Tastatur von selbst zu: zurück ins Hauptmenü, anderer Tab, weiter in eine Unterseite. Was du getippt hast, bleibt im Feld.
+- Im Sitzungs-Chat erscheint der Knopf jetzt auch, wenn das Antwortfeld einer Rückfrage („Etwas anderes…“) die Tastatur geöffnet hat.
+
+**Behoben**
+- Nach dem Verlassen des Jarvis-Felds blieb die Tastatur im Hauptmenü offen und ließ sich dort nicht schließen.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Bitte einmal prüfen, ob die Tastatur beim Zurückgehen aus dem Jarvis-Feld wirklich zugeht und ob der Knopf irgendwo stört.
+
 ## 0.4.22 (2026-12-06)
 
 **Neu**

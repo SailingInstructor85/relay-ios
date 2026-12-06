@@ -30,6 +30,11 @@ iPhone 16 Pro (iOS 17 oder neuer).
   Ansicht, die Termine kommen vom Gateway). Seit 0.4.12 merkt sich Relay den zuletzt geladenen Stand und zeigt ihn auch
   ohne Verbindung zum PC, mit dem Hinweis „Stand von …“.
 - **Nutzung & Limits** pro Konto, **RAM-Monitor** mit Schließen und Wiederöffnen
+- **Tastatur schließen, überall:** Seit 0.4.23 gibt es den runden Knopf „Tastatur ausblenden“ in jeder Ansicht, in der
+  getippt wird (Jarvis-Feld, Heute, Dein Zug, Posteingang, Suche, Hinweise, Einstellungen, Blätter mit Eingabefeld),
+  nicht nur im Sitzungs-Chat. Er steht rechts über der Eingabe oder in einem schmalen Streifen direkt über der Tastatur
+  und verdeckt weder Senden noch Mikrofon. Wischen nach unten schließt die Tastatur ebenfalls. Beim Wechsel der Seite
+  (zurück ins Hauptmenü, anderer Tab, weiter in eine Unterseite) geht sie von selbst zu, der getippte Text bleibt.
 - **Jarvis per Sprache:** Jarvis ist der eingebaute Sprachassistent von Relay für Fragen an das Gateway (kein Agent
   von Christopher). Mikrofon antippen und sprechen. Nach einer Sprechpause fragt Jarvis von selbst (seit 0.4.16 nach 8 Sekunden
   statt 3, einstellbar im Jarvis-Menü unter „Sprechpause bis zum Senden“; in den letzten 3 Sekunden zeigt ein Hinweis

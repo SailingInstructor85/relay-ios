@@ -1535,3 +1535,50 @@ Offen für Martin:
   öffnen (mit LocalDevVPN im WLAN) und danach in Relay prüfen, ob Verbindung und Schlüssel noch da sind und SideStore
   Relay weiter unter der Quelle führt. Vorher den SSH-Schlüssel nicht als einzige Kopie auf dem iPhone haben. Erst
   nach diesem Test käme der Link in Frage, dann über einen Kurzbefehl (VPN verbinden, Link öffnen).
+
+## Nachtbau 2026-12-06 09:30 (Version 0.4.23, Tastatur schließt beim Verlassen, Knopf und Wegwischen überall)
+
+Ein Eintrag von Martin (H-791, 06.12.2026): Nach dem Verlassen des Jarvis-Felds blieb die Tastatur im Hauptmenü offen
+und ließ sich dort nicht schließen. Gewünscht: schließen beim Verlassen, Knopf „Tastatur ausblenden“ überall,
+Wegwischen nach unten überall.
+
+Gebaut:
+- Schließen beim Verlassen: Ändert sich der Stapel eines Tabs (zurück, weiter in eine Unterseite) oder der Tab, schließt
+  die App die Tastatur (`TabStack` in AppRouter.swift, RootTabs.swift, Regel `KeyboardBar.closesOnLeave`). Das Jarvis-Feld
+  gibt beim Verschwinden zusätzlich den Fokus ab. Der Text bleibt (Entwurf).
+- Knopf überall: neue Datei KeyboardHide.swift. `KeyboardWatch` liest aus den Tastatur-Meldungen von iOS, ob die
+  Bildschirmtastatur offen ist (`KeyboardBar.isOpen`, ab 120 pt sichtbarer Höhe, die Leiste einer Hardware-Tastatur
+  zählt nicht). `HideKeyboardButton` ist derselbe runde Knopf wie im Chat (Kennung `hideKeyboard`). Zwei Einbauarten:
+  `keyboardHideOverlay` schwebt rechts unten über dem Verlauf (Jarvis-Feld, Vault-Chat, Live-Bildschirm),
+  `keyboardHideBar` legt einen schmalen Streifen über die Tastatur und rückt den Inhalt nach oben (Heute, Dein Zug,
+  Posteingang, Sitzungsliste mit Suche, Hinweise, Rückfrage-Blatt, Einstellungen, Profil, Telefonzugriff, Tailscale,
+  neue Sitzung, neue Routine, Teilen, Rückmeldung, Erkennung korrigieren, Suche im Verlauf).
+- Wegwischen: Beide Einbauarten setzen `scrollDismissesKeyboard(.interactively)`.
+- Sitzungs-Chat: Der vorhandene Knopf erscheint jetzt auch, wenn ein anderes Feld die Tastatur geöffnet hat
+  (Antwortfeld im Fragenformular), und schließt die Tastatur unabhängig vom Feld.
+- Tests: fünf neue Tests in RelayCore (`KeyboardBarTests`), UI-Test `test35_KeyboardHidesEverywhere` (Jarvis-Feld:
+  Knopf da, verdeckt Senden, Mikrofon und Feld nicht, schließt, Text bleibt, Zurück schließt die Tastatur; Heute: Knopf
+  über der Eingabeleiste).
+
+Entscheidungen:
+- In Listen und Formularen ein eigener Streifen statt eines schwebenden Knopfs: iOS schiebt das Feld, in dem getippt
+  wird, direkt über die Tastatur. Ein schwebender Knopf läge dort genau über dem Senden-Knopf der Zeile.
+- Nicht in die Leiste über der Tastatur (Toolbar): Dort lag der Knopf früher über Senden und Mikrofon (0.3.5/0.3.8).
+- Auch der Weg in eine Unterseite schließt die Tastatur, nicht nur der Weg zurück. Wer auf „Heute“ eine Frage sendet,
+  landet im Jarvis-Feld ohne offene Tastatur.
+
+Risiken und nicht geprüft:
+- Swift lief lokal nicht, weder Kompilieren noch Tests. Am iPhone ist nichts davon gesehen.
+- Warum die Tastatur nach dem Verlassen des Jarvis-Felds stehen blieb, ist nicht am Gerät nachgestellt. Der Umbau
+  schließt sie an zwei Stellen (beim Wechsel des Stapels und beim Verschwinden des Jarvis-Felds). Ob das auf dem
+  iPhone reicht, zeigt erst der Versuch.
+- Einfache Meldungsfenster mit Textfeld (Sitzung umbenennen) haben keinen Knopf, dort schließt „Abbrechen“ oder
+  „OK“. Der Dateibrowser und andere Ansichten ohne Eingabefeld haben ihn ebenfalls nicht.
+- Der Streifen nimmt bei offener Tastatur rund 46 pt Höhe über der Tastatur ein. Auf „Heute“ steht er über der
+  Eingabeleiste.
+- Das interaktive Wegwischen in Formularen (Einstellungen) ist neu. Ob es beim Scrollen mit offener Tastatur stört,
+  ist nicht ausprobiert.
+
+Offen für Martin:
+- Am iPhone prüfen: Jarvis-Feld öffnen, tippen, zurück ins Hauptmenü. Geht die Tastatur zu?
+- Sagen, falls der Knopf irgendwo stört oder fehlt.
