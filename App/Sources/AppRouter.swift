@@ -100,6 +100,8 @@ struct RouteView: View {
         case .routines: RoutinesView()
         case .smartHome: SmartHomeView()
         case .mail(let id): MailView(id: id)
+        case .drafts: DraftsView()
+        case .draft(let id): DraftView(id: id)
         case .calendar: CalendarWeekView()
         }
     }

@@ -44,8 +44,12 @@ public enum Route: Hashable, Sendable {
     case routines, drive, vaultChat
     /// Smart Home: fest hinterlegte Aktionen, die das Gateway am PC ausführt (Fernseher).
     case smartHome
-    /// Eine Mail aus dem Posteingang (Nummer im Index des Gateways), nur lesen.
+    /// Eine Mail aus dem Posteingang (Nummer im Index des Gateways).
     case mail(String)
+    /// Die Entwürfe im Postfach.
+    case drafts
+    /// Ein Entwurf (Nummer im Index des Gateways): ansehen, bearbeiten, speichern, senden, verwerfen.
+    case draft(String)
     /// Wochenliste des Kalenders (Tipp auf die Kalenderkarte auf „Heute“).
     case calendar
 

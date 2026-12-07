@@ -20,7 +20,10 @@ Control files in $MOCK_DIR/control (the UI tests or the CI script create them):
                  calendar answer "unknown rpc" (inbox_put stays: it is the phone bridge)
   chief          the chief answers the Jarvis field: jarvis_context names it with hand_over, jarvis_reset asks it to
                  hand over (without the file both answer "unknown rpc", as before)
-  inbox_empty    inbox_feed and inbox_mail_suggest answer without items, calendar without events
+  inbox_empty    inbox_feed and inbox_mail_suggest answer without items, calendar without events, inbox_drafts without drafts
+  mail_act_missing  inbox_mail_send, inbox_draft_save and inbox_mail_delete answer "mail actions not found" (a PC without
+                 the send program)
+  draft_conflict inbox_draft_save answers "conflict: …" (the draft was changed at the PC meanwhile)
 Logs: $MOCK_DIR/rpc.jsonl (every request received), $MOCK_DIR/mock.log (text).
 """
 import base64, json, os, struct, sys, threading, time, zlib, hashlib, re
@@ -302,7 +305,8 @@ def default_state():
             "profile": {"full_name": "Erika Mustermann", "first_name": "Erika", "last_name": "Mustermann", "city": "Musterstadt",
                         "postcode": "12345", "street": "Beispielweg", "house_number": "7", "country": "DE", "emails": ["erika@example.com"]},
             "config": {"overview": {"alias": "c1", "model": "haiku", "effort": "low"}, "poll_fallback_s": 15},
-            "vocab": [["klaut", "Claude"]], "dirs": [], "fired": [], "uploads": {}, "closed_keys": {}, "asked": {}, "asked_again": []}
+            "vocab": [["klaut", "Claude"]], "dirs": [], "fired": [], "uploads": {}, "closed_keys": {}, "asked": {}, "asked_again": [],
+            "drafts_gone": [], "drafts_new": []}
 
 
 def load_state():
@@ -1164,7 +1168,133 @@ def rpc_inbox_mail(p):
     else:
         raise RpcError("no such mail")
     return {"id": mid, "ts": _mail_ts(minutes), "from": frm, "to": MAIL_TO, "subject": subject, "account": MAIL_ACCOUNT,
-            "body": body, "truncated": False, "attachments": list(att), "reply_from": ""}
+            "body": body, "truncated": False, "attachments": list(att), "reply_from": MAIL_ME}
+
+
+# Entwürfe und Senden (PROTOCOL.md "Inbox": inbox_drafts, inbox_draft, inbox_draft_save, inbox_mail_send,
+# inbox_mail_delete). Nichts wird gesendet: Der Mock merkt sich nur, was die App verlangt hat.
+MAIL_ME = "Martin Beispiel <ich@example.org>"
+# (id, Minuten vor jetzt, An, Cc, Betreff, Text, HTML)
+DRAFTS = [
+    ("2051", 30, "Anna Muster <anna.muster@example.org>", "", "Re: Unterlagen für Donnerstag",
+     "Hallo Anna,\n\ndanke für den Ablaufplan, die Zeiten passen.\n\nViele Grüße\nMartin\n\n"
+     "Am Montag schrieb Anna Muster:\n> anbei der Ablaufplan für Donnerstag und die Liste der Teilnehmer.", False),
+    ("2050", 60 * 20, "Hausverwaltung Musterweg <verwaltung@musterweg.example.org>", "", "Re: Ablesung der Zähler",
+     "Sehr geehrte Damen und Herren,\n\nder Zugang zum Keller ist am Dienstag frei.\n\nMit freundlichen Grüßen\nMartin Beispiel", True),
+]
+
+
+def _mail_act_check():
+    if os.path.exists(os.path.join(CTL, "mail_act_missing")):
+        raise RpcError("mail actions not found (/home/dev/agent-tools/bin/mail-act)")
+
+
+def _drafts():
+    """The drafts as they are now: the fixed ones and those saved from the phone, without the sent, replaced and
+    discarded ones. Each: {id, ts, to, cc, subject, body, html, message_id}."""
+    if _inbox_empty():
+        return []
+    st = load_state()
+    rows = [{"id": i, "ts": _mail_ts(minutes), "to": to, "cc": cc, "subject": subject, "body": body, "html": html,
+             "message_id": f"<entwurf-{i}@example.org>"} for i, minutes, to, cc, subject, body, html in DRAFTS]
+    rows += st["drafts_new"]
+    return sorted((d for d in rows if d["id"] not in st["drafts_gone"]), key=lambda d: -d["ts"])
+
+
+def _addr(s):
+    m = re.search(r"<([^>]+)>", s or "")
+    return (m.group(1) if m else (s or "")).strip().lower()
+
+
+def rpc_inbox_drafts(p):
+    _inbox_check("inbox_drafts")
+    return {"drafts": [{"type": "draft", "id": d["id"], "source": "draft", "account": MAIL_ACCOUNT, "ts": d["ts"], "from": MAIL_ME,
+                        "to": d["to"], "title": "To " + _sender_name(d["to"].split(",")[0]) if d["to"] else "(no recipient)",
+                        "subject": d["subject"]} for d in _drafts()],
+            "accounts": ["Outlook", "Gmail", MAIL_ACCOUNT], "not_indexed": ["GMX"]}
+
+
+def rpc_inbox_draft(p):
+    _inbox_check("inbox_draft")
+    d = next((d for d in _drafts() if d["id"] == str(p.get("id") or "")), None)
+    if not d:
+        raise RpcError("this mail is not in a drafts folder")
+    return {"id": d["id"], "account": MAIL_ACCOUNT, "ts": d["ts"], "from": MAIL_ME, "to": d["to"], "cc": d["cc"],
+            "subject": d["subject"], "body": d["body"], "truncated": False, "html": d["html"],
+            "content_type": "text/html" if d["html"] else "text/plain", "message_id": d["message_id"], "attachments": []}
+
+
+def rpc_inbox_draft_save(p):
+    """`reply_to` (a mail's id): a reply draft; `id` (a draft's id): its text replaced, the old one gone. Nothing is sent."""
+    _inbox_check("inbox_draft_save")
+    _mail_act_check()
+    text = str(p.get("text") or "")
+    if not text.strip():
+        raise RpcError("the text is empty")
+    if bool(p.get("reply_to")) == bool(p.get("id")):
+        raise RpcError("inbox_draft_save needs reply_to or id")
+    if os.path.exists(os.path.join(CTL, "draft_conflict")):
+        raise RpcError("conflict: Der Entwurf wurde inzwischen am PC geändert oder entfernt. Bitte neu laden.")
+    if p.get("id"):
+        old = next((d for d in _drafts() if d["id"] == str(p["id"])), None)
+        if not old:
+            raise RpcError("conflict: Der Entwurf wurde inzwischen am PC geändert oder entfernt. Bitte neu laden.")
+        to, cc, subject, body = old["to"], old["cc"], old["subject"], text
+    else:
+        m = next((m for m in MAILS if m[0] == str(p["reply_to"])), None)
+        if not m:
+            raise RpcError("no such mail")
+        to, cc, subject = m[2], "", m[3] if m[3].lower().startswith("re:") else "Re: " + m[3]
+        body = text + "\n\n" + "\n".join("> " + line for line in m[5].splitlines())
+
+    def f(s):
+        new_id = str(2060 + len(s["drafts_new"]))
+        if p.get("id"):
+            s["drafts_gone"].append(str(p["id"]))
+        s["drafts_new"].append({"id": new_id, "ts": time.time(), "to": to, "cc": cc, "subject": subject, "body": body,
+                                "html": False, "message_id": f"<entwurf-{new_id}@example.org>"})
+        return new_id
+    new_id = mutate(f)
+    return {"saved": True, "subject": subject, "to": [_addr(to)], "message_id": f"<entwurf-{new_id}@example.org>",
+            "replaced": bool(p.get("id"))}
+
+
+def rpc_inbox_mail_send(p):
+    """Only `reply` and `draft`, and only with `confirm: true` (the tap on "Jetzt senden"). Nothing leaves the mock."""
+    _inbox_check("inbox_mail_send")
+    if p.get("confirm") is not True:
+        raise RpcError("inbox_mail_send needs confirm: true (his Send in the confirm dialog)")
+    _mail_act_check()
+    mode = p.get("mode")
+    if mode == "reply":
+        m = next((m for m in MAILS if m[0] == str(p.get("id") or "")), None)
+        if not m:
+            raise RpcError("no such mail")
+        if not str(p.get("text") or "").strip():
+            raise RpcError("empty reply")
+        return {"from": _addr(MAIL_ME), "to": [_addr(m[2])], "cc": [], "subject": m[3] if m[3].lower().startswith("re:") else "Re: " + m[3],
+                "sent": True, "mode": "reply", "attachments": 0}
+    if mode == "draft":
+        d = next((d for d in _drafts() if d["id"] == str(p.get("id") or "")), None)
+        if not d:
+            raise RpcError("this mail is not in a drafts folder")
+        mutate(lambda s: s["drafts_gone"].append(d["id"]))
+        return {"from": _addr(MAIL_ME), "to": [_addr(d["to"])], "cc": [], "subject": d["subject"], "sent": True, "mode": "draft",
+                "attachments": 0, "draft_deleted": True}
+    raise RpcError("mode must be one of new, reply, reply_all, forward, draft")
+
+
+def rpc_inbox_mail_delete(p):
+    """Like the PC's send program: only drafts can be discarded (they go to the trash)."""
+    _inbox_check("inbox_mail_delete")
+    if p.get("confirm") is not True:
+        raise RpcError("inbox_mail_delete needs confirm: true (the user's tap)")
+    _mail_act_check()
+    d = next((d for d in _drafts() if d["id"] == str(p.get("id") or "")), None)
+    if not d:
+        raise RpcError("Hier lassen sich nur Entwürfe verwerfen")
+    mutate(lambda s: s["drafts_gone"].append(d["id"]))
+    return {"deleted": True, "folder": "Entwurf", "subject": d["subject"], "moved": [{"account": "webde", "from": "Entwurf", "to": "Papierkorb"}]}
 
 
 def rpc_inbox_mail_suggest(p):

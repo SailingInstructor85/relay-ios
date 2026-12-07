@@ -1,8 +1,9 @@
 import SwiftUI
 import RelayCore
 
-/// Der Posteingang des Gateways (rpc `inbox_feed`, `inbox_mail_suggest`), einmal geladen für den Tab. Nur lesend:
-/// Die App sendet, löscht und beantwortet nichts. Inhalte bleiben im Arbeitsspeicher; auf dem iPhone gemerkt wird
+/// Der Posteingang des Gateways (rpc `inbox_feed`, `inbox_mail_suggest`), einmal geladen für den Tab. Liste, Suche und
+/// Aufräumvorschläge sind nur lesend; Antworten und Entwürfe stehen in MailComposeView.swift und senden nur nach
+/// Martins Tippen im Bestätigungsblatt. Inhalte bleiben im Arbeitsspeicher; auf dem iPhone gemerkt wird
 /// nur, welche Mails hier geöffnet wurden und wann der Tab zuletzt verlassen wurde (für die Markierung „neu“).
 @MainActor
 final class InboxStore: ObservableObject {
@@ -80,11 +81,13 @@ final class InboxStore: ObservableObject {
     private func saveOpened() { UserDefaults.standard.set(Array(opened), forKey: Self.openedKey) }
 }
 
-/// Tab „Posteingang“: Suchfeld, Aufräumvorschläge (nur Anzeige), darunter die Mails der letzten sieben Tage nach Tag.
-/// Ein Tipp öffnet die Mail zum Lesen. Vorbild ist die Inbox der Android-App (Inbox.kt), ohne Antworten und Löschen.
+/// Tab „Posteingang“: Suchfeld, Entwürfe, Aufräumvorschläge (nur Anzeige), darunter die Mails der letzten sieben Tage
+/// nach Tag. Ein Tipp öffnet die Mail zum Lesen und Antworten. Vorbild ist die Inbox der Android-App (Inbox.kt), ohne
+/// Löschen von Mails.
 struct InboxView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var store = InboxStore.shared
+    @ObservedObject private var drafts = DraftsStore.shared
     @ObservedObject private var router = AppRouter.shared
     @State private var query = ""
     @State private var result: InboxSearchResult?
@@ -109,17 +112,57 @@ struct InboxView: View {
         .refreshable { await reload() }
         .relayRootTitle(AppTab.inbox.title)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { openDrafts() } label: { Image(systemName: "doc.text") }
+                    .accessibilityLabel(MailCompose.draftsTitle)
+                    .accessibilityIdentifier("inboxDrafts")
+            }
             ToolbarItem(placement: .topBarTrailing) { ConnDot() }
         }
         .task {
             await store.refreshIfStale(model)
+            await drafts.refreshIfStale(model)
             await store.loadSuggestions(model)
         }
         .onChange(of: model.state) { _, s in
             // Beim Start steht der Tab oft vor der Verbindung: nachladen, sobald sie da ist.
-            if s == .connected, store.feed == nil { Task { await store.refresh(model) } }
+            if s == .connected, store.feed == nil { Task { await store.refresh(model); await drafts.refreshIfStale(model) } }
         }
         .onAppear { UsageRecorder.shared.screen("posteingang") }
+    }
+
+    private func openDrafts() {
+        searchFocused = false
+        UsageRecorder.shared.record("posteingang", "entwürfe geöffnet")
+        router.push(.drafts, in: .inbox)
+    }
+
+    /// Eine Zeile über den Aufräumvorschlägen, sobald Entwürfe im Postfach liegen: führt zur Liste der Entwürfe.
+    @ViewBuilder private var draftsSection: some View {
+        if let list = drafts.drafts, !list.isEmpty {
+            Button { openDrafts() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.text").font(.system(size: 15)).foregroundStyle(RelayColor.onSurfaceVariant)
+                        .frame(width: 28).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(MailCompose.draftsTitle).font(RelayFont.titleSmall).foregroundStyle(RelayColor.onSurface)
+                        Text("\(MailCompose.draftsSummary(list.count)), noch nicht gesendet").font(RelayFont.bodySmall)
+                            .foregroundStyle(RelayColor.onSurfaceVariant)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(RelayColor.outline).accessibilityHidden(true)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: RelaySpace.optionMinHeight)
+                .relayCard()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, RelaySpace.rowOuter)
+            .padding(.top, 10)
+            .accessibilityIdentifier("inboxDraftsCard")
+        }
     }
 
     /// Ziehen zum Aktualisieren: während einer Suche die Suche, sonst die Liste und die Vorschläge.
@@ -128,6 +171,7 @@ struct InboxView: View {
             await runSearch(q)
         } else {
             await store.refresh(model)
+            await drafts.refresh(model)
             await store.loadSuggestions(model)
         }
     }
@@ -227,6 +271,7 @@ struct InboxView: View {
         } else if let feed = store.feed {
             if let f = store.failure { errorLine(f.text) }
             if !feed.mailError.isEmpty, store.failure == nil { errorLine("Mail: \(feed.mailError)") }
+            draftsSection
             suggestionsSection
             if feed.items.isEmpty {
                 TabEmptyState(symbol: "envelope.open", title: "Alles ruhig", text: InboxText.empty(days: feed.days))

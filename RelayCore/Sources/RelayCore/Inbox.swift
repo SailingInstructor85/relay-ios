@@ -1,7 +1,8 @@
 import Foundation
 
 // Posteingang (PROTOCOL.md des Gateways, RPCs `inbox_feed`, `inbox_search`, `inbox_mail`, `inbox_mail_suggest`; Code in
-// gateway/src/notifyd/inbox.py und mailsuggest.py). Nur lesend: Die App sendet, löscht und beantwortet nichts.
+// gateway/src/notifyd/inbox.py und mailsuggest.py). Liste, Suche, Mail und Aufräumvorschläge sind nur lesend.
+// Antworten und Entwürfe stehen in MailCompose.swift (gesendet wird nur nach Martins Tippen im Bestätigungsblatt).
 // Alle Texte aus Mails sind fremde Inhalte und werden nur als reiner Text gezeigt.
 
 /// Eine Zeile des Posteingangs: eine Mail oder ein Chat (ein Chat je Zeile, mit seiner neuesten Nachricht).
@@ -149,11 +150,13 @@ public struct MailMessage: Sendable, Equatable, Identifiable {
     public let truncated: Bool
     /// Namen der Anhänge.
     public let attachments: [String]
+    /// Von welcher Adresse eine Antwort ausgeht (`reply_from`); leer, wenn am PC keine Antworten eingerichtet sind.
+    public let replyFrom: String
 
     public init(id: String, ts: Double = 0, from: String = "", to: String = "", subject: String = "", account: String = "",
-                body: String = "", truncated: Bool = false, attachments: [String] = []) {
+                body: String = "", truncated: Bool = false, attachments: [String] = [], replyFrom: String = "") {
         self.id = id; self.ts = ts; self.from = from; self.to = to; self.subject = subject; self.account = account
-        self.body = body; self.truncated = truncated; self.attachments = attachments
+        self.body = body; self.truncated = truncated; self.attachments = attachments; self.replyFrom = replyFrom
     }
 
     public static func from(_ o: JSON) -> MailMessage? {
@@ -161,7 +164,8 @@ public struct MailMessage: Sendable, Equatable, Identifiable {
         guard !id.isEmpty else { return nil }
         return MailMessage(id: id, ts: o.num("ts"), from: o.str("from"), to: o.str("to"), subject: o.str("subject"),
                            account: o.str("account"), body: o.str("body"), truncated: o.flag("truncated"),
-                           attachments: o["attachments"].array.compactMap { $0.string }.filter { !$0.isEmpty })
+                           attachments: o["attachments"].array.compactMap { $0.string }.filter { !$0.isEmpty },
+                           replyFrom: o.str("reply_from"))
     }
 
     public var title: String {

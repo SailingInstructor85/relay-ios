@@ -1,8 +1,10 @@
 import XCTest
 
-/// Tab „Posteingang“ (Liste, Mail lesen, Suche, Aufräumvorschläge, Zustände ohne Daten) und die Kalenderkarte auf
-/// „Heute“ mit der Wochenliste. Die Daten kommen aus dem Mock-Gateway (erfunden). Alles ist nur lesend: Kein Test
-/// darf einen RPC zum Senden, Antworten oder Löschen auslösen. Läuft in der CI im Teil „design“.
+/// Tab „Posteingang“ (Liste, Mail lesen, Suche, Aufräumvorschläge, Zustände ohne Daten, Entwürfe, Antworten) und die
+/// Kalenderkarte auf „Heute“ mit der Wochenliste. Die Daten kommen aus dem Mock-Gateway (erfunden), gesendet wird
+/// nirgends etwas. Lesen, Suchen und Vorschläge dürfen keinen RPC zum Senden, Antworten oder Löschen auslösen; bei
+/// Entwürfen und Antworten darf `inbox_mail_send` erst nach „Jetzt senden“ im Bestätigungsblatt kommen. Läuft in der
+/// CI im Teil „design“.
 final class InboxTests: RelayTestCase {
     static let firstSubject = "Unterlagen für Donnerstag"
     /// RPCs, die die App im Posteingang nie aufrufen darf.
@@ -147,6 +149,81 @@ final class InboxTests: RelayTestCase {
         shot("kalender-woche-unten")
         back()
         XCTAssertTrue(id("assistantCard").waitForExistence(timeout: 5), "nach der Wochenliste nicht zurück auf Heute")
+    }
+
+    private func sendCalls() -> Int { rpcLog().filter { ($0["method"] as? String) == "inbox_mail_send" }.count }
+
+    private func openDraft(_ subject: String) {
+        launchConnected()
+        openInbox()
+        expect(Self.firstSubject, 10)
+        XCTAssertTrue(id("inboxDraftsCard").waitForExistence(timeout: 10), "Zeile Entwürfe fehlt im Posteingang")
+        XCTAssertTrue(mockReceived("inbox_drafts"), "inbox_drafts nicht aufgerufen")
+        tapID("inboxDraftsCard")
+        expect("An Anna Muster", 8)
+        tap(subject, 5)
+        XCTAssertTrue(id("draftSubject").waitForExistence(timeout: 8), "Entwurf nicht geöffnet")
+    }
+
+    /// Entwürfe: Zeile im Posteingang, Liste, Entwurf mit Text; Bearbeiten und Speichern legt die neue Fassung ab,
+    /// ohne etwas zu senden.
+    func test08_EntwurfBearbeitenUndSpeichern() {
+        openDraft("Re: Unterlagen für Donnerstag")
+        XCTAssertTrue(mockReceived("inbox_draft", where: { ($0["id"] as? String) == "2051" }), "inbox_draft mit der Nummer fehlt")
+        XCTAssertTrue(hasSelectableText("danke für den Ablaufplan", 6), "Text des Entwurfs fehlt im Feld")
+        expect("anna.muster@example.org", 4)
+        shot("entwurf")
+        typeInto("draftText", "Kurzer Zusatz. ")
+        tapID("draftSave")
+        XCTAssertTrue(mockReceived("inbox_draft_save", where: {
+            ($0["id"] as? String) == "2051" && (($0["text"] as? String) ?? "").contains("Kurzer Zusatz")
+                && ($0["message_id"] as? String) == "<entwurf-2051@example.org>"
+        }), "inbox_draft_save mit Nummer, Text und Message-ID fehlt")
+        expect("Gespeichert", 8)
+        shot("entwurf-gespeichert")
+        XCTAssertEqual(sendCalls(), 0, "Speichern darf nichts senden")
+        tapID("mailDoneBack")
+        // Die Liste lädt neu: Die neue Fassung steht darin, die alte nicht doppelt.
+        expect("2 Entwürfe", 8)
+    }
+
+    /// Entwurf senden: erst das Bestätigungsblatt mit Empfänger, Betreff und Text; Abbrechen sendet nichts, erst
+    /// „Jetzt senden“ ruft `inbox_mail_send` mit `confirm`. Ein formatierter Entwurf ist nicht änderbar und lässt sich
+    /// verwerfen.
+    func test09_EntwurfSendenUndVerwerfen() {
+        openDraft("Re: Unterlagen für Donnerstag")
+        tapID("draftSend")
+        XCTAssertTrue(id("mailConfirmSend").waitForExistence(timeout: 6), "Bestätigungsblatt fehlt")
+        XCTAssertTrue(id("mailConfirmHead").exists, "Kopf des Bestätigungsblatts fehlt")
+        expect("Mail senden?", 3)
+        shot("entwurf-bestaetigen")
+        XCTAssertEqual(sendCalls(), 0, "Vor „Jetzt senden“ darf nichts gesendet werden")
+        tapID("mailConfirmCancel")
+        settle(1)
+        XCTAssertEqual(sendCalls(), 0, "Abbrechen darf nichts senden")
+        tapID("draftSend")
+        tapID("mailConfirmSend")
+        XCTAssertTrue(mockReceived("inbox_mail_send", where: {
+            ($0["mode"] as? String) == "draft" && ($0["id"] as? String) == "2051" && ($0["confirm"] as? Bool) == true
+        }), "inbox_mail_send für den Entwurf fehlt")
+        expect("Gesendet an anna.muster@example.org", 8)
+        XCTAssertFalse(id("draftSend").exists, "Senden-Knopf nach dem Senden noch da")
+        shot("entwurf-gesendet")
+        XCTAssertEqual(sendCalls(), 1, "Der Entwurf darf nur einmal gesendet werden")
+        tapID("mailDoneBack")
+        expect("1 Entwurf", 8)
+        // Der formatierte Entwurf: Hinweis statt Textfeld, kein Speichern; Verwerfen fragt nach.
+        tap("Re: Ablesung der Zähler", 5)
+        XCTAssertTrue(id("draftLocked").waitForExistence(timeout: 8), "Hinweis auf den formatierten Entwurf fehlt")
+        XCTAssertFalse(id("draftSave").exists, "Speichern bei einem formatierten Entwurf sichtbar")
+        tapID("draftDiscard")
+        let trash = app.buttons["In den Papierkorb"]
+        XCTAssertTrue(trash.waitForExistence(timeout: 5), "Nachfrage vor dem Verwerfen fehlt")
+        trash.tap()
+        XCTAssertTrue(mockReceived("inbox_mail_delete", where: { ($0["id"] as? String) == "2050" && ($0["confirm"] as? Bool) == true }),
+                      "inbox_mail_delete für den Entwurf fehlt")
+        expect("Verworfen", 8)
+        XCTAssertEqual(sendCalls(), 1, "Verwerfen darf nichts senden")
     }
 
     /// Der Kalender ohne Verbindung: einmal geladen, App beendet, ohne Gateway neu gestartet. Karte und Wochenliste
