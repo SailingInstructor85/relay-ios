@@ -46,6 +46,8 @@ public enum Route: Hashable, Sendable {
     case smartHome
     /// Eine Mail aus dem Posteingang (Nummer im Index des Gateways).
     case mail(String)
+    /// Antwort auf eine Mail schreiben (Nummer der Mail): Vorschlag von Jarvis, bearbeiten, ablegen oder senden.
+    case mailReply(String)
     /// Die Entwürfe im Postfach.
     case drafts
     /// Ein Entwurf (Nummer im Index des Gateways): ansehen, bearbeiten, speichern, senden, verwerfen.

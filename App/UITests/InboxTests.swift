@@ -165,6 +165,15 @@ final class InboxTests: RelayTestCase {
         XCTAssertTrue(id("draftSubject").waitForExistence(timeout: 8), "Entwurf nicht geöffnet")
     }
 
+    private func openReply() {
+        launchConnected()
+        openInbox()
+        tap(Self.firstSubject, 10)
+        XCTAssertTrue(id("mailSubject").waitForExistence(timeout: 8), "Mailansicht nicht geöffnet")
+        tapID("mailReply")
+        XCTAssertTrue(id("replyText").waitForExistence(timeout: 10), "Antwort nicht geöffnet")
+    }
+
     /// Entwürfe: Zeile im Posteingang, Liste, Entwurf mit Text; Bearbeiten und Speichern legt die neue Fassung ab,
     /// ohne etwas zu senden.
     func test08_EntwurfBearbeitenUndSpeichern() {
@@ -224,6 +233,69 @@ final class InboxTests: RelayTestCase {
                       "inbox_mail_delete für den Entwurf fehlt")
         expect("Verworfen", 8)
         XCTAssertEqual(sendCalls(), 1, "Verwerfen darf nichts senden")
+    }
+
+    /// Antworten: Jarvis legt sofort einen Vorschlag ins Feld, eine Rückmeldung lässt ihn überarbeiten, gesendet wird
+    /// erst nach dem Bestätigungsblatt.
+    func test10_AntwortMitVorschlagSenden() {
+        openReply()
+        XCTAssertTrue(mockReceived("ask", where: {
+            (($0["text"] as? String) ?? "").hasPrefix("Antwortvorschlag für eine Mail") && ($0["upload"] as? Bool) == true
+        }), "Bitte um einen Vorschlag an Jarvis fehlt")
+        XCTAssertTrue(hasSelectableText("Die Zeiten passen für mich", 20), "Vorschlag von Jarvis steht nicht im Feld")
+        shot("antwort-vorschlag")
+        typeInto("replyFeedback", "kürzer")
+        tapID("replyRevise")
+        XCTAssertTrue(mockReceived("ask", where: { (($0["text"] as? String) ?? "").contains("Martins Rückmeldung: kürzer") }),
+                      "Rückmeldung an Jarvis fehlt")
+        XCTAssertTrue(hasSelectableText("Donnerstag passt", 20), "Überarbeiteter Vorschlag steht nicht im Feld")
+        XCTAssertEqual(sendCalls(), 0, "Vorschlag und Rückmeldung dürfen nichts senden")
+        tapID("replySend")
+        XCTAssertTrue(id("mailConfirmSend").waitForExistence(timeout: 6), "Bestätigungsblatt fehlt")
+        expect("Jetzt senden", 3)
+        shot("antwort-bestaetigen")
+        XCTAssertEqual(sendCalls(), 0, "Vor „Jetzt senden“ darf nichts gesendet werden")
+        tapID("mailConfirmSend")
+        XCTAssertTrue(mockReceived("inbox_mail_send", where: {
+            ($0["mode"] as? String) == "reply" && ($0["id"] as? String) == "1042" && ($0["confirm"] as? Bool) == true
+                && (($0["text"] as? String) ?? "").contains("Donnerstag passt") && $0["from"] == nil
+        }), "inbox_mail_send für die Antwort fehlt")
+        expect("Gesendet an anna.muster@example.org", 8)
+        XCTAssertFalse(id("replySend").exists, "Senden-Knopf nach dem Senden noch da")
+        shot("antwort-gesendet")
+        XCTAssertEqual(sendCalls(), 1, "Die Antwort darf nur einmal gesendet werden")
+    }
+
+    /// Antwort diktieren und als Entwurf ablegen: Das Diktat hängt an den Text an, Ablegen sendet nichts.
+    func test11_AntwortDiktierenUndAblegen() {
+        openReply()
+        XCTAssertTrue(hasSelectableText("Die Zeiten passen für mich", 20), "Vorschlag von Jarvis steht nicht im Feld")
+        // Im Simulator „hört“ die App einen festen Satz; der zweite Tipp beendet die Aufnahme.
+        tapID("replyDictate")
+        settle(1.2)
+        tapID("replyDictate")
+        if !hasSelectableText("Welche Sitzung braucht mich", 6) { notes.append("Antwort: Diktat steht nicht im Feld") }
+        shot("antwort-diktiert")
+        tapID("replySave")
+        XCTAssertTrue(mockReceived("inbox_draft_save", where: {
+            ($0["reply_to"] as? String) == "1042" && (($0["text"] as? String) ?? "").contains("Die Zeiten passen")
+        }), "inbox_draft_save für die Antwort fehlt")
+        expect("Als Entwurf abgelegt", 8)
+        shot("antwort-abgelegt")
+        XCTAssertEqual(sendCalls(), 0, "Ablegen darf nichts senden")
+    }
+
+    /// Ein PC ohne Sendeprogramm: klare Meldung statt eines rohen Fehlers, die Antwort bleibt im Feld.
+    func test12_AntwortOhneSendeprogramm() {
+        ctl("mail_act_missing")
+        openReply()
+        XCTAssertTrue(hasSelectableText("Die Zeiten passen für mich", 20), "Vorschlag von Jarvis steht nicht im Feld")
+        tapID("replySend")
+        tapID("mailConfirmSend")
+        expect("Senden geht noch nicht", 8)
+        XCTAssertTrue(hasSelectableText("Die Zeiten passen für mich", 3), "Antwort nach dem Fehler nicht mehr im Feld")
+        shot("antwort-ohne-sendeprogramm")
+        ctlRemove("mail_act_missing")
     }
 
     /// Der Kalender ohne Verbindung: einmal geladen, App beendet, ohne Gateway neu gestartet. Karte und Wochenliste

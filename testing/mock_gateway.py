@@ -824,6 +824,10 @@ def rpc_ask(p, rid=None):
         reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist der Bericht: [Bericht](~/workspace/webapp/docs/bericht.pdf). "
                  f"Das Diagramm dazu liegt unter `{W}/docs/diagramm.png`. Nicht mehr da ist `{W}/docs/fehlt.pdf`, "
                  f"und `~/.ssh/config.txt` bleibt am PC.")
+    if q.startswith("Antwortvorschlag überarbeiten"):  # the Inbox's reply: only the mail text comes back (MailCompose)
+        reply = "Hallo Anna,\n\nDonnerstag passt.\n\nViele Grüße\nMartin"
+    elif q.startswith("Antwortvorschlag"):
+        reply = "Hallo Anna,\n\nvielen Dank für die Unterlagen. Die Zeiten passen für mich.\n\nViele Grüße\nMartin"
     if cid:
         mutate(lambda st: st["asked"].__setitem__(cid, reply))
     if p.get("status") and rid:  # the lead has the message (only when asked for: older apps read `delta` from every line)

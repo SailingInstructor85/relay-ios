@@ -473,11 +473,12 @@ struct SuggestionCard: View {
 /// Eine Mail zum Lesen (rpc `inbox_mail`): Betreff, Kopf, Anhänge mit Namen, der Text als reiner Text. Der Inhalt
 /// ist fremd: keine Auszeichnung, keine Bilder, nichts wird von selbst geladen. Im Text lassen sich Stellen
 /// markieren und kopieren. Links (nur http, https, mailto) öffnen sich erst auf Tippen; langes Drücken zeigt die
-/// Zieladresse, und wo der Text über das Ziel täuschen kann, fragt die App vor dem Öffnen. Antworten und Löschen
-/// gibt es hier nicht.
+/// Zieladresse, und wo der Text über das Ziel täuschen kann, fragt die App vor dem Öffnen. „Antworten“ in der
+/// Titelzeile öffnet die Antwort (`MailReplyView`); Löschen gibt es hier nicht.
 struct MailView: View {
     let id: String
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var router = AppRouter.shared
     @State private var mail: MailMessage?
     @State private var error: String?
     @State private var loading = false
@@ -530,6 +531,18 @@ struct MailView: View {
         .navigationTitle("Mail")
         .navigationBarTitleDisplayMode(.inline)
         .relayPage()
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    UsageRecorder.shared.record("mail", "antworten geöffnet")
+                    router.push(.mailReply(id), in: router.tab)
+                } label: {
+                    Label("Antworten", systemImage: "arrowshape.turn.up.left").labelStyle(.titleAndIcon)
+                }
+                .disabled(mail == nil)
+                .accessibilityIdentifier("mailReply")
+            }
+        }
         .task(id: id) { await load() }
         .onAppear { UsageRecorder.shared.screen("mail") }
         .confirmationDialog(asking?.warning == nil ? "Link" : "Vorsicht bei diesem Link",
