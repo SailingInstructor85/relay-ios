@@ -165,10 +165,10 @@ final class InboxTests: RelayTestCase {
         XCTAssertTrue(id("draftSubject").waitForExistence(timeout: 8), "Entwurf nicht geöffnet")
     }
 
-    private func openReply() {
+    private func openReply(_ subject: String = InboxTests.firstSubject) {
         launchConnected()
         openInbox()
-        tap(Self.firstSubject, 10)
+        tap(subject, 10)
         XCTAssertTrue(id("mailSubject").waitForExistence(timeout: 8), "Mailansicht nicht geöffnet")
         tapID("mailReply")
         XCTAssertTrue(id("replyText").waitForExistence(timeout: 10), "Antwort nicht geöffnet")
@@ -296,6 +296,28 @@ final class InboxTests: RelayTestCase {
         XCTAssertTrue(hasSelectableText("Die Zeiten passen für mich", 3), "Antwort nach dem Fehler nicht mehr im Feld")
         shot("antwort-ohne-sendeprogramm")
         ctlRemove("mail_act_missing")
+    }
+
+    /// Eine Mail aus dem Gmail-Altpostfach: Kennzeichen „Gmail“ in der Liste und in der Mail, die Antwort nennt den
+    /// Absender des Hauptpostfachs, und die App gibt beim Ablegen und Senden keinen Absender vor.
+    func test13_AntwortAufMailAusGmail() {
+        launchConnected()
+        openInbox()
+        expect("Gmail", 10)
+        tap("Re: Wanderung am Wochenende", 10)
+        XCTAssertTrue(id("mailSubject").waitForExistence(timeout: 8), "Mailansicht nicht geöffnet")
+        expect("Gmail", 5)
+        tapID("mailReply")
+        XCTAssertTrue(id("replyText").waitForExistence(timeout: 10), "Antwort nicht geöffnet")
+        XCTAssertTrue(id("replyAccountNote").waitForExistence(timeout: 6), "Hinweis auf das Gmail-Altpostfach fehlt")
+        expect("Die Antwort geht von ich@example.org raus", 4)
+        XCTAssertTrue(hasSelectableText("Die Zeiten passen für mich", 20), "Vorschlag von Jarvis steht nicht im Feld")
+        shot("antwort-gmail")
+        tapID("replySave")
+        XCTAssertTrue(mockReceived("inbox_draft_save", where: { ($0["reply_to"] as? String) == "1040" && $0["from"] == nil }),
+                      "inbox_draft_save für die Antwort auf die Gmail-Mail fehlt")
+        expect("Als Entwurf abgelegt", 8)
+        XCTAssertEqual(sendCalls(), 0, "Ablegen darf nichts senden")
     }
 
     /// Der Kalender ohne Verbindung: einmal geladen, App beendet, ohne Gateway neu gestartet. Karte und Wochenliste

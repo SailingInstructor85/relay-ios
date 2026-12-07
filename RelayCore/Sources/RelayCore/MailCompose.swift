@@ -200,6 +200,27 @@ public enum MailCompose {
                     text: text.trimmingCharacters(in: .whitespacesAndNewlines), quotesOriginal: true)
     }
 
+    /// Hinweis über der Antwort, wenn die Mail im Gmail-Altpostfach ankam: Das wird nur gelesen, die Antwort geht von der
+    /// Adresse raus, die das Gateway nennt (`reply_from`), und liegt als Entwurf in deren Postfach. Leer bei jedem
+    /// anderen Konto und wenn das Gateway doch eine Gmail-Adresse als Absender nennt.
+    public static func accountNote(mail: MailMessage) -> String {
+        guard mail.account.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "gmail" else { return "" }
+        let sender = senderAddress(mail.replyFrom)
+        let low = sender.lowercased()
+        if low.hasSuffix("@gmail.com") || low.hasSuffix("@googlemail.com") { return "" }
+        if sender.isEmpty { return "Diese Mail kam im alten Gmail-Postfach an. Die Antwort geht von deinem Hauptpostfach raus." }
+        return "Diese Mail kam im alten Gmail-Postfach an. Die Antwort geht von \(sender) raus, Entwürfe liegen in diesem Postfach."
+    }
+
+    /// Die reine Adresse aus „Name <adresse>“, sonst der Text selbst, wenn er wie eine Adresse aussieht.
+    static func senderAddress(_ from: String) -> String {
+        let t = from.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let a = t.lastIndex(of: "<"), let b = t.lastIndex(of: ">"), a < b {
+            return String(t[t.index(after: a)..<b]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return t.contains("@") && !t.contains(" ") ? t : ""
+    }
+
     /// Das Bestätigungsblatt für einen Entwurf mit dem Text, wie er gerade im Feld steht.
     public static func confirmDraft(_ draft: MailDraft, text: String) -> MailConfirm {
         MailConfirm(from: draft.from, to: draft.to, cc: draft.cc, subject: draft.title,

@@ -1104,6 +1104,12 @@ MAILS = [
 ]
 MAIL_ACCOUNT = "WEB.DE"
 MAIL_TO = "ich@example.org"
+# Mails, die im Altpostfach ankamen (nur lesen): Kennzeichen „Gmail“; Antworten gehen trotzdem von MAIL_ME (reply_from).
+MAIL_OTHER_ACCOUNT = {"1040": "Gmail"}
+
+
+def _mail_account(mid):
+    return MAIL_OTHER_ACCOUNT.get(mid, MAIL_ACCOUNT)
 
 
 def _sender_name(frm):
@@ -1118,7 +1124,7 @@ def _mail_ts(minutes):
 
 def _mail_item(m):
     mid, minutes, frm, subject, att, _body = m
-    return {"type": "mail", "id": mid, "source": "mail", "account": MAIL_ACCOUNT, "title": _sender_name(frm), "from": frm,
+    return {"type": "mail", "id": mid, "source": "mail", "account": _mail_account(mid), "title": _sender_name(frm), "from": frm,
             "subject": subject, "ts": _mail_ts(minutes), **({"attachments": True} if att else {})}
 
 
@@ -1171,8 +1177,9 @@ def rpc_inbox_mail(p):
         frm, subject, minutes, att, body = extra[mid]
     else:
         raise RpcError("no such mail")
-    return {"id": mid, "ts": _mail_ts(minutes), "from": frm, "to": MAIL_TO, "subject": subject, "account": MAIL_ACCOUNT,
-            "body": body, "truncated": False, "attachments": list(att), "reply_from": MAIL_ME}
+    return {"id": mid, "ts": _mail_ts(minutes), "from": frm, "to": "alt@gmail.example" if mid in MAIL_OTHER_ACCOUNT else MAIL_TO,
+            "subject": subject, "account": _mail_account(mid), "body": body, "truncated": False, "attachments": list(att),
+            "reply_from": MAIL_ME}
 
 
 # Entwürfe und Senden (PROTOCOL.md "Inbox": inbox_drafts, inbox_draft, inbox_draft_save, inbox_mail_send,

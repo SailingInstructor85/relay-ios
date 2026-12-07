@@ -204,6 +204,12 @@ struct MailReplyView: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let m = mail {
                     header(m)
+                    if done == nil, !MailCompose.accountNote(mail: m).isEmpty {
+                        Text(verbatim: MailCompose.accountNote(mail: m))
+                            .font(RelayFont.labelSmall).foregroundStyle(RelayColor.onSurfaceVariant)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("replyAccountNote")
+                    }
                     if let done {
                         MailDoneCard(text: done, warning: false) { dismiss() }
                     } else if let f = failure, f.maybeSent {

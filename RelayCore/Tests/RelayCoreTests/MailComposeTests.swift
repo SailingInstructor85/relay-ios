@@ -243,4 +243,34 @@ final class MailComposeTests: XCTestCase {
         XCTAssertEqual(m.replyFrom, "Martin Beispiel <ich@example.org>")
         XCTAssertEqual(MailMessage.from(JSON.parse("{\"id\": \"1\"}")!)!.replyFrom, "")
     }
+
+    private func gmailMail(replyFrom: String, account: String = "Gmail") -> MailMessage {
+        MailMessage(id: "9", from: "Ben Beispiel <ben@example.com>", to: "alt@gmail.com", subject: "Wanderung", account: account,
+                    body: "Hi", replyFrom: replyFrom)
+    }
+
+    func testAccountNoteForTheOldGmailMailbox() {
+        XCTAssertEqual(MailCompose.accountNote(mail: gmailMail(replyFrom: "Martin Beispiel <ich@example.org>")),
+                       "Diese Mail kam im alten Gmail-Postfach an. Die Antwort geht von ich@example.org raus, Entwürfe liegen in diesem Postfach.")
+        XCTAssertEqual(MailCompose.accountNote(mail: gmailMail(replyFrom: "ich@example.org", account: " gmail ")),
+                       "Diese Mail kam im alten Gmail-Postfach an. Die Antwort geht von ich@example.org raus, Entwürfe liegen in diesem Postfach.")
+        // Das Gateway nennt keinen Absender (älterer Stand): Hinweis ohne Adresse.
+        XCTAssertEqual(MailCompose.accountNote(mail: gmailMail(replyFrom: "")),
+                       "Diese Mail kam im alten Gmail-Postfach an. Die Antwort geht von deinem Hauptpostfach raus.")
+    }
+
+    func testAccountNoteStaysEmptyWhenTheAccountAnswersItself() {
+        XCTAssertEqual(MailCompose.accountNote(mail: mail), "")
+        XCTAssertEqual(MailCompose.accountNote(mail: gmailMail(replyFrom: "Martin Beispiel <ich@example.org>", account: "Archive")), "")
+        XCTAssertEqual(MailCompose.accountNote(mail: gmailMail(replyFrom: "Martin <alt@gmail.com>")), "")
+        XCTAssertEqual(MailCompose.accountNote(mail: gmailMail(replyFrom: "ALT@GoogleMail.com")), "")
+    }
+
+    func testSenderAddress() {
+        XCTAssertEqual(MailCompose.senderAddress("Martin Beispiel <ich@example.org>"), "ich@example.org")
+        XCTAssertEqual(MailCompose.senderAddress(" ich@example.org "), "ich@example.org")
+        XCTAssertEqual(MailCompose.senderAddress("\"Beispiel, Martin\" < ich@example.org >"), "ich@example.org")
+        XCTAssertEqual(MailCompose.senderAddress("Martin Beispiel"), "")
+        XCTAssertEqual(MailCompose.senderAddress(""), "")
+    }
 }
