@@ -207,7 +207,15 @@ iPhone 16 Pro (iOS 17 oder neuer).
 - **Bildschirm bleibt an:** Im Chat und im Live-Bildschirm bis 60 s nach der letzten Berührung, während einer
   Mikrofon-Aufnahme (Diktat, Jarvis) höchstens 10 Minuten ab ihrem Start, im Sprachmodus durchgehend. Danach oder beim
   Ende der Aufnahme gilt wieder die normale automatische Sperre.
-- **Mails lesen** (Tab „Posteingang“, nur lesen): In der geöffneten Mail lassen sich per langem Drücken einzelne
+- **Mails beantworten und Entwürfe** (Tab „Posteingang“, seit 0.4.24): In der geöffneten Mail steht oben „Antworten“.
+  Jarvis legt einen Vorschlag ins Textfeld, den du änderst, per Mikrofon ergänzt oder mit einer Rückmeldung an Jarvis
+  („kürzer“) neu schreiben lässt. „Als Entwurf ablegen“ legt die Antwort mit Zitat in den Ordner „Entwurf“ des
+  Postfachs. „Senden“ zeigt erst ein Bestätigungsblatt (Absender, Empfänger, Betreff, Text), gesendet wird nur nach
+  „Jetzt senden“. Die Zeile „Entwürfe“ oben im Posteingang öffnet die Liste der Entwürfe: ansehen, bearbeiten,
+  speichern, senden, verwerfen (Papierkorb). Den Absender bestimmt der PC, nie die App. Mails aus einem zweiten, nur
+  gelesenen Postfach (Kennzeichen „Gmail“) beantwortest du genauso, die Antwort geht vom Hauptpostfach raus. Braucht
+  am PC ein Sendeprogramm (`NOTIFYD_MAIL_ACT`), ohne es sagt die App, dass Senden noch nicht eingerichtet ist.
+- **Mails lesen** (Tab „Posteingang“): In der geöffneten Mail lassen sich per langem Drücken einzelne
   Wörter und Stellen markieren und kopieren. Links stehen farbig und unterstrichen und öffnen sich erst, wenn du sie
   antippst (Webadressen in Safari, Mailadressen im Mailprogramm), nie von selbst. Langes Drücken auf einen Link zeigt
   die Zieladresse mit „In Safari öffnen“ und „Adresse kopieren“. Kann der Text über das Ziel täuschen (ein anderer

@@ -1582,3 +1582,67 @@ Risiken und nicht geprüft:
 Offen für Martin:
 - Am iPhone prüfen: Jarvis-Feld öffnen, tippen, zurück ins Hauptmenü. Geht die Tastatur zu?
 - Sagen, falls der Knopf irgendwo stört oder fehlt.
+
+## Nachtbau 2026-12-07 09:30 (Version 0.4.24, Posteingang: Antworten, Entwürfe, Gmail-Altpostfach)
+
+Drei Einträge von Martin: „Antworten“ an jeder Mail mit Vorschlag von Jarvis (R46, H-833), Entwürfe ansehen,
+bearbeiten, speichern, senden und verwerfen, Mails aus dem Gmail-Altpostfach anzeigen (nur lesen).
+
+Gebaut in der App:
+- Entwürfe (Commit „Entwürfe ansehen, bearbeiten …“): Zeile `inboxDraftsCard` über den Aufräumvorschlägen und Knopf
+  `inboxDrafts` in der Kopfleiste, Liste (`DraftsView`), Entwurf (`DraftView`) mit Textfeld, Diktat, Speichern, Senden,
+  Verwerfen. Speichern ruft `inbox_draft_save` mit Nummer und Message-ID des geladenen Stands. Meldet der PC einen
+  Konflikt (am PC geändert oder entfernt), überschreibt die App nichts und bietet „Neu laden“. Formatierte Entwürfe
+  (HTML) sind nicht bearbeitbar, lassen sich aber unverändert senden (`keep_body`) oder verwerfen.
+- Antworten (Commit „Knopf „Antworten“ …“): Knopf `mailReply` in der Kopfleiste der Mail, also nicht am Ende der
+  langen Mail. `MailReplyView` bittet Jarvis über `ask` um einen Vorschlag (`upload: true`, eigener Vorgang, beantwortet
+  nie eine offene Rückfrage), Rückmeldung getippt oder gesprochen schreibt den Vorschlag neu, eigenes Diktat hängt an.
+  „Als Entwurf ablegen“ ruft `inbox_draft_save` mit `reply_to`, „Senden“ öffnet das Bestätigungsblatt
+  (`MailConfirmSheet`), erst „Jetzt senden“ ruft `inbox_mail_send` mit `confirm: true`.
+- Gmail-Altpostfach (Commit „Mails aus dem Gmail-Altpostfach …“): Das Kennzeichen „Gmail“ kommt vom Gateway. Die
+  Antwortansicht zeigt bei solchen Mails den Hinweis `replyAccountNote` (`MailCompose.accountNote`).
+- Logik in RelayCore: `MailCompose.swift` (Aufrufparameter, Bestätigungsblatt, Fehlertexte, Bitten an Jarvis,
+  Vorschlag säubern, Kontohinweis) mit `MailComposeTests`. `MailMessage.replyFrom`, Routen `.mailReply`, `.drafts`,
+  `.draft`.
+- UI-Tests: `InboxTests` test08 bis test13 gegen den Mock (Entwurf bearbeiten und speichern, senden und verwerfen,
+  Antwort mit Vorschlag senden, diktieren und ablegen, PC ohne Sendeprogramm, Antwort auf eine Gmail-Mail). Der Mock
+  kennt jetzt `inbox_drafts`, `inbox_draft`, `inbox_draft_save`, `inbox_mail_send`, `inbox_mail_delete` und sendet nie.
+
+Gebaut für den PC (liegt bereit, nichts davon ist eingeschaltet):
+- Ordner `~/.local/state/agents/relay-nachtbau/mail-senden-2026-12-07/` mit `BERICHT.md`.
+- `relay-mail-senden`: das Programm hinter `NOTIFYD_MAIL_ACT`. Antwort senden, Entwurf senden, Entwurf speichern oder
+  ersetzen, Entwurf verwerfen. Absender fest m.buchholz@email.de, Senden nur mit ausdrücklicher Bestätigung vom Handy,
+  Kopie nach „Gesendet“. Es verwirft nur Mails aus dem Entwurfsordner.
+- `relay-mail` (erweitert, weiter nur lesend): Entwurfsordner im Index, Message-ID in der Mailansicht, Befehl `raw`,
+  dazu das Gmail-Altpostfach aus Thunderbirds lokaler Postfachdatei (Schalter `RELAY_MAIL_GMAIL_MBOX`, ohne ihn aus).
+- Gateway-Patch `inbox_draft_save` (neuer RPC, Entwurfsliste kommt mit Anhängen zurecht).
+- `einspielen.sh` und `zuruecknehmen.sh`, für Gmail getrennt `gmail-einschalten.sh` und `gmail-ausschalten.sh`.
+- Tests: 145 Tests der beiden Programme (fünf Reihen, mit Attrappen für IMAP und SMTP, ohne Netz), alle grün.
+  Gateway-Tests an einer Kopie mit dem Patch: 1527 bestanden, 10 übersprungen.
+
+Entscheidungen:
+- Die App gibt nie einen Absender vor. Sie zeigt nur, was der PC als Absender nennt (`reply_from`).
+- Nach dem Senden und bei unklarem Ausgang (Zeitüberschreitung, Verbindungsabbruch nach dem Tippen) gibt es keinen
+  Senden-Knopf mehr, damit nichts doppelt rausgeht. Die Ansicht sagt dann, dass im Ordner „Gesendet“ nachzusehen ist.
+- Verwerfen geht über `inbox_mail_delete`. Das Programm am PC nimmt dafür nur Entwürfe an, andere Mails kann die App
+  so nicht löschen.
+- Gmail: Lesen aus Thunderbirds Postfachdatei statt eines eigenen Zugangs mit App-Passwort. Das ist meine Annahme
+  zum offenen Punkt „Zugang klären“ aus dem Eintrag, Martin entscheidet (Rückfrage R7). Kein neues Passwort, keine
+  Verbindung zu Gmail. Antworten auf solche Mails gehen von m.buchholz@email.de.
+
+Risiken und nicht geprüft:
+- Swift lief lokal nicht, weder Kompilieren noch Tests. Am iPhone ist nichts davon gesehen.
+- Gegen das echte Postfach ist nichts gelaufen: keine Mail abgelegt, gesendet oder verworfen. Ordnernamen bei web.de,
+  das Verschieben in den Papierkorb und die Kopie in „Gesendet“ sind nur gegen Attrappen geprüft. Legt web.de selbst
+  eine Kopie in „Gesendet“ ab, läge dort jede Mail doppelt. Das zeigt erst der erste echte Versuch.
+- Die Einspielskripte sind nicht ausgeführt.
+- Gmail aus der Thunderbird-Datei ist nur so aktuell wie Thunderbird. Was anderswo bei Gmail gelöscht wurde, bleibt
+  sichtbar, bis Thunderbird den Ordner komprimiert. Probe mit der echten Datei (Wegwerf-Index): 40.714 Mails, erster
+  Aufbau rund 80 Sekunden, danach schnell. Ein zweites Gmail-Konto in Thunderbird ist nicht eingebunden.
+- Der Posteingang zeigt höchstens 400 Mails für beide Postfächer zusammen.
+- Der Vorschlag von Jarvis hängt daran, dass Jarvis nur den Mailtext zurückgibt. `cleanSuggestion` entfernt
+  Einleitung und Codezaun, mehr nicht.
+
+Offen für Martin:
+- R6 beantworten (PC-Teil für Antworten und Entwürfe einschalten) und R7 (Gmail-Altpostfach einschalten).
+- Danach am iPhone eine Antwort als Entwurf ablegen, im Mailprogramm ansehen, und eine Testmail an sich selbst senden.

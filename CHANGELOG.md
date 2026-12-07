@@ -2,6 +2,22 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.24 (2026-12-07)
+
+**Neu**
+- Antworten auf Mails: In jeder geöffneten Mail steht oben „Antworten“. Jarvis legt sofort einen Vorschlag ins Textfeld. Du kannst ihn ändern, selbst diktieren oder Jarvis sagen, was anders werden soll („kürzer“, „förmlicher“), getippt oder gesprochen.
+- Die Antwort lässt sich als Entwurf ablegen. Sie liegt dann im Ordner „Entwurf“ deines Postfachs, mit dem Zitat der ursprünglichen Mail, und erscheint auch im Mailprogramm am PC.
+- Entwürfe im Posteingang: Oben in der Liste steht eine Zeile „Entwürfe“ mit der Anzahl, dazu ein Knopf in der Kopfleiste. Entwürfe lassen sich ansehen, bearbeiten, speichern, senden und verwerfen. Verworfene Entwürfe landen im Papierkorb des Postfachs.
+- Mails aus dem alten Gmail-Postfach können im Posteingang erscheinen, mit dem Kennzeichen „Gmail“. Dieses Postfach wird nur gelesen. Die Antwortansicht sagt dazu, von welcher Adresse die Antwort rausgeht.
+
+**Geändert**
+- Gesendet wird ausschließlich über den Knopf „Senden“ und erst nach einem Bestätigungsblatt mit Absender, Empfänger, Betreff und Text. Vorschlag, Diktat, Speichern und Ablegen senden nie etwas.
+- Den Absender legt allein der PC fest, die App gibt keinen vor.
+- Wurde ein Entwurf inzwischen am PC geändert oder entfernt, überschreibt die App ihn nicht, sondern meldet das und bietet „Neu laden“ an.
+- Nach dem Senden oder wenn unklar ist, ob eine Mail rausging, gibt es in der Ansicht keinen Senden-Knopf mehr. So geht keine Mail doppelt raus.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert, und gegen das echte Postfach ist noch keine Mail abgelegt oder gesendet worden. Antworten, Entwürfe und das Gmail-Postfach brauchen einen neuen Teil am PC. Der ist gebaut und getestet, aber noch nicht eingeschaltet (wartet auf Martins Ja). Bis dahin zeigt die App bei „Senden“ und „Als Entwurf ablegen“ die Meldung, dass das am PC noch nicht eingerichtet ist, und die Liste der Entwürfe bleibt leer.
+
 ## 0.4.23 (2026-12-06)
 
 **Neu**
