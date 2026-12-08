@@ -301,6 +301,51 @@ final class ChatTests: RelayTestCase {
         XCTAssertFalse(id("hideKeyboard").exists, "Knopf Tastatur ausblenden steht noch da, obwohl die Tastatur zu ist")
     }
 
+    /// Zelle einer Markdown-Tabelle: Kennung `tableCell-<Zeile>-<Spalte>` (Zeile 0 ist die Kopfzeile) plus Text, weil im
+    /// Verlauf mehrere Tabellen stehen können.
+    func tableCell(_ row: Int, _ column: Int, _ text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "tableCell-\(row)-\(column)")
+            .matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    func test18_TableLongCells() {
+        // Martin, 08.12.2026: Bei langem Text in einer Zelle brach der Text um, die Zeile wuchs aber nicht mit. Die Zeilen
+        // lagen übereinander, die rechte Spalte war abgeschnitten. Jetzt richtet sich die Zeile nach der höchsten Zelle,
+        // die Zellen stehen oben, und drei Spalten passen durch Umbruch in die Breite.
+        launchConnected()
+        openSession("API Refactoring")
+        settle(1)
+        ctl("trigger_long_table")
+        let long = tableCell(1, 1, "Agentenpost")
+        if !long.waitForExistence(timeout: 20) {
+            for _ in 0..<4 where !long.exists { app.swipeUp(velocity: .fast); settle(0.5) }
+        }
+        settle(1)
+        shot("tabelle-lange-zellen")
+        guard long.exists else { XCTFail("Tabelle mit langer Zelle erscheint nicht im Chat"); return }
+        let nr = tableCell(1, 0, "A1"), stand = tableCell(1, 2, "steht")
+        let next = tableCell(2, 1, "Mietstreit"), third = tableCell(3, 1, "Chor"), lastStand = tableCell(3, 2, "abgeglichen")
+        for (name, e) in [("A1", nr), ("steht", stand), ("Mietstreit", next), ("Chor", third), ("abgeglichen", lastStand)] {
+            XCTAssertTrue(e.exists, "Zelle fehlt: \(name)")
+        }
+        guard nr.exists, stand.exists, next.exists, third.exists, lastStand.exists else { return }
+        let f = long.frame
+        notes.append("Tabelle: lange Zelle \(f), Nr \(nr.frame), Stand \(stand.frame), nächste Zeile \(next.frame)")
+        // die lange Zelle bricht um
+        XCTAssertGreaterThan(f.height, nr.frame.height * 1.8, "lange Zelle ist nicht mehrzeilig")
+        // die Zeile wächst mit: die nächste Zeile beginnt erst unter der langen Zelle
+        XCTAssertGreaterThanOrEqual(next.frame.minY, f.maxY - 1, "Zeile 2 liegt über Zeile 1")
+        XCTAssertGreaterThanOrEqual(third.frame.minY, next.frame.maxY - 1, "Zeile 3 liegt über Zeile 2")
+        // Zellen einer Zeile stehen oben auf gleicher Höhe
+        XCTAssertEqual(nr.frame.minY, f.minY, accuracy: 2, "Nr steht nicht oben in der Zeile")
+        XCTAssertEqual(stand.frame.minY, f.minY, accuracy: 2, "Stand steht nicht oben in der Zeile")
+        // Spalten liegen nebeneinander, die rechte Spalte ist nicht abgeschnitten
+        XCTAssertLessThanOrEqual(f.maxX, stand.frame.minX + 1, "Inhalt ragt in die Spalte Stand")
+        let screen = app.windows.firstMatch.frame
+        XCTAssertLessThanOrEqual(stand.frame.maxX, screen.maxX, "rechte Spalte ragt über den Bildschirm")
+        XCTAssertLessThanOrEqual(lastStand.frame.maxX, screen.maxX, "rechte Spalte ragt über den Bildschirm")
+    }
+
     static let readingLabel = "Lesemodus"
 
     func test14_ReadingMode() {
