@@ -1582,3 +1582,87 @@ Risiken und nicht geprüft:
 Offen für Martin:
 - Am iPhone prüfen: Jarvis-Feld öffnen, tippen, zurück ins Hauptmenü. Geht die Tastatur zu?
 - Sagen, falls der Knopf irgendwo stört oder fehlt.
+
+## Nachtbau 2026-12-08 23:18 (Version 0.4.24, Tabellen im Chat mit langen Zellen, zweiter Anlauf)
+
+Ein Eintrag von Martin (08.12.2026, Screenshot aus der Sitzung „Wochenstart“): Bei Tabellen mit längerem Text in einer
+Zelle bricht der Text um, die Zeile wächst aber nicht mit. Die Zeilen liegen übereinander, die rechte Spalte ist
+abgeschnitten.
+
+Vorgeschichte: Der Nachtbau von 20:30 hat den Eintrag schon umgesetzt (Zweig `nachtbau/2026-12-08-2030`), die CI
+wurde in drei Runden nicht grün, nichts kam nach `main`.
+- Runde 1: Compilerfehler in `TableLayout.swift` (mehrdeutiger `split`-Aufruf). Behoben.
+- Runde 2 (Lauf 48148468761): kein gescheiterter Test. Der Teil „chat“ mit dem neuen Tabellentest war grün. Der Teil
+  „info“ lief nach 45 Minuten in das Zeitlimit des Schritts UI-Tests, der Teil „liste“ wurde nach 20 Minuten ohne
+  einen einzigen Schritt abgebrochen.
+- Runde 3 (Lauf 48161311919, mit den Jarvis-Tests als eigenem Teil): rot. Warum, ist lokal nicht festgehalten, das
+  Skript speichert den Fehlerauszug nur für die Runden 1 und 2. Dieser Lauf durfte laut Auftrag keine Netzwerkdienste
+  ansprechen und hat den Auszug deshalb nicht von GitHub geholt.
+
+Dieser Lauf übernimmt den Code des Vorgängers unverändert, in drei sauberen Commits auf dem aktuellen `main`:
+die Tabellenkorrektur (samt Compilerkorrektur), die Aufteilung der Jarvis-Tests für die CI, die Version. Unverändert
+deshalb, weil genau dieser Stand der App in Runde 2 gebaut wurde und der Tabellentest dort grün war. Jede weitere
+Änderung an der Ansicht wäre ungeprüft dazugekommen.
+
+Vorab geprüft: Das Nutzungsprotokoll zeigt am 07.12. und 08.12. durchgehend `ios 0.4.23 (208)`. Der Fehler steckt
+also im aktuellen Stand und nicht in einer alten App.
+
+Ursache: `TableBlock` setzte die Zellen in ein `Grid` in einem waagerechten Scrollbereich. Dort bekommt das Raster
+keine Breite vorgegeben und vermisst jede Zelle einzeilig. Die Zelle war aber auf 260 pt begrenzt, beim Zeichnen
+brach der Text deshalb um. Die Zeilenhöhe stammte aus der einzeiligen Messung, der umbrochene Text ragte in die
+nächste Zeile.
+
+Gebaut:
+- `TableLayout` in RelayCore (neu): berechnet je Spalte eine feste Breite aus der Breite des längsten Inhalts, des
+  längsten Wortes und dem Platz auf dem Bildschirm. Drei Fälle: Alles passt einzeilig (Spalten so breit wie der
+  Inhalt). Es passt mit Umbruch (jede Spalte behält mindestens 110 pt oder ihren Inhalt, der Rest geht im Verhältnis
+  des Bedarfs an die langen Spalten, kein Scrollen). Es passt auch so nicht (waagerecht scrollen, je Spalte höchstens
+  260 pt wie bisher).
+- `TableBlock` in MarkdownView.swift: Zeilen als `HStack` mit Ausrichtung oben, jede Zelle mit fester Breite. Mit
+  fester Breite meldet der Text seine echte Höhe, die Zeile ist so hoch wie die höchste Zelle. Die verfügbare Breite
+  wird gemessen, bis dahin gilt die Bildschirmbreite abzüglich der Ränder. `TableMeasure` vermisst die Zellen mit
+  der fetten Schrift (Zellen mit Code zusätzlich in Festbreite) und merkt sich das Ergebnis je Tabelle.
+- Gilt überall, wo `MarkdownText` Tabellen zeigt: Sitzungs-Chat, Jarvis-Feld, Dateiansicht, Plan im Terminalmenü.
+- Tests: neun Tests in RelayCore (`TableLayoutTests`). UI-Test `ChatTests.test18_TableLongCells`: Der Mock schickt
+  über die Steuerdatei `trigger_long_table` eine Antwort mit Tabelle (drei Spalten, lange mittlere Zellen) in „API
+  Refactoring“. Geprüft wird an den Rahmen der Zellen (Kennung `tableCell-<Zeile>-<Spalte>`): Die lange Zelle ist
+  mehrzeilig, die nächste Zeile beginnt darunter, die Zellen einer Zeile stehen oben auf gleicher Höhe, die rechte
+  Spalte liegt ganz im Bildschirm.
+- CI: Die elf Jarvis-Fälle (`test10`, `test11`, `test25`, `test28` bis `test35`) stehen in der eigenen Klasse
+  `JarvisTests` (weiter in `App/UITests/FeatureTests.swift`, Inhalt unverändert) und laufen als sechster Teil
+  „jarvis“ mit eigenem Simulator. Grund: „info“ brauchte schon in grünen Läufen 43 bis 45 Minuten (47634111360,
+  47628825511) bei 45 Minuten Limit. Kein Test gestrichen oder gelockert, das Limit bleibt. Verweise in
+  `feature-parity.md` und `jarvis-dokumente.md` zeigen auf die neue Klasse. Ältere Einträge in diesem Nachtlog
+  nennen die Fälle weiter unter `InfoTests`.
+
+Entscheidungen:
+- Umbruch vor Scrollen: Bei drei Spalten wie im Screenshot passt die Tabelle ohne Wischen auf den Bildschirm, die
+  lange Spalte hat dafür mehr Zeilen. Im Eintrag waren beide Wege genannt. Wer lieber breite Spalten und Scrollen
+  will, ändert `TableLayout.comfort`.
+- Die bestehende Tabelle im Mock-Verlauf bleibt unverändert, damit die anderen Chat-Tests dieselben Bilder und
+  Scrollwege behalten.
+
+Geprüft in diesem Lauf:
+- `swift test` in RelayCore lokal (Swift 6.4.2): 447 Tests, 0 Fehler, darunter die neun `TableLayoutTests`.
+- Die Aufteilung der Jarvis-Tests ist ein reines Verschieben (Zeilenvergleich der Datei vorher und nachher, 39
+  Testfälle vorher und nachher). `JarvisTests` nutzt keinen privaten Helfer aus `InfoTests`. Syntax mit
+  `swiftc -parse` geprüft, `mock_gateway.py` lässt sich einlesen.
+
+Risiken und nicht geprüft:
+- App-Build und UI-Tests laufen nur in der CI. Die Ursache der roten Runde 3 ist unbekannt. Liegt sie in der
+  Aufteilung der Jarvis-Tests oder in einem wackligen Test, wird auch dieser Lauf rot. Der erste Blick sollte dann
+  `gh run view 48161311919 --log-failed` gelten.
+- Der Abbruch des Teils „liste“ in Runde 2 (20 Minuten, kein Schritt) ist nicht untersucht. Mit sechs Simulator-Teilen
+  plus IPA-Bau warten mehr macOS-Aufträge gleichzeitig auf einen Läufer als vorher.
+- Am iPhone ist nichts davon gesehen.
+- Die Zellbreite wird mit UIKit vermessen, gezeichnet wird mit SwiftUI. Weicht das um wenige Punkte ab, bricht eine
+  Zelle eine Zeile früher um. Überlappen kann dadurch nichts, die Zeile wächst mit.
+- Tabellen mit vielen Spalten scrollen weiter waagerecht, der rechte Teil ist dann erst nach dem Wischen sichtbar.
+- Versionsnummer: Der Zweig `nachtbau/2026-12-07-0930` (Antworten und Entwürfe im Posteingang) trägt ebenfalls
+  0.4.24, ist aber nicht in `main` und nicht veröffentlicht. Dieser Bau zählt laut Auftrag von `main` und dem Tag
+  v0.4.23 hoch. Kommt der Zweig vom 07.12. später dazu, braucht er eine neue Nummer und einen eigenen Abschnitt im
+  Changelog.
+
+Offen für Martin:
+- Am iPhone eine Antwort mit Tabelle ansehen (etwa die aus „Wochenstart“) und sagen, ob die Spalten so passen oder
+  ob du lieber breitere Spalten mit Wischen willst.

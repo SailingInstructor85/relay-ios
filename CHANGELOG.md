@@ -2,6 +2,17 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.24 (2026-12-08)
+
+**Geändert**
+- Tabellen im Chat passen sich der Breite des iPhones an: Lange Texte brechen in ihrer Spalte um, kurze Spalten (Nummern, Status) bleiben schmal. Erst bei Tabellen mit vielen Spalten wischst du waagerecht.
+- Alle Zellen einer Zeile stehen oben auf gleicher Höhe.
+
+**Behoben**
+- Tabellen mit längerem Text in einer Zelle waren unlesbar: Der Text brach um, die Zeile wuchs aber nicht mit, die Zeilen lagen übereinander und die rechte Spalte war abgeschnitten. Jetzt ist jede Zeile so hoch wie ihre höchste Zelle. Das gilt für alle Tabellen, im Sitzungs-Chat, im Jarvis-Feld und in der Dateiansicht.
+
+Hinweis: Auf einem iPhone ist diese Version noch nicht ausprobiert. Bitte einmal eine Antwort mit Tabelle ansehen, am besten die aus der Sitzung „Wochenstart“.
+
 ## 0.4.23 (2026-12-06)
 
 **Neu**
