@@ -1582,3 +1582,58 @@ Risiken und nicht geprüft:
 Offen für Martin:
 - Am iPhone prüfen: Jarvis-Feld öffnen, tippen, zurück ins Hauptmenü. Geht die Tastatur zu?
 - Sagen, falls der Knopf irgendwo stört oder fehlt.
+
+## Nachtbau 2026-12-08 20:30 (Version 0.4.24, Tabellen im Chat mit langen Zellen)
+
+Ein Eintrag von Martin (08.12.2026, Screenshot aus der Sitzung „Wochenstart“): Bei Tabellen mit längerem Text in einer
+Zelle bricht der Text um, die Zeile wächst aber nicht mit. Die Zeilen liegen übereinander, die rechte Spalte ist
+abgeschnitten.
+
+Vorab geprüft: Das Nutzungsprotokoll zeigt am 07.12. und 08.12. durchgehend `ios 0.4.23 (208)`. Der Fehler steckt
+also im aktuellen Stand und nicht in einer alten App.
+
+Ursache: `TableBlock` setzte die Zellen in ein `Grid` in einem waagerechten Scrollbereich. Dort bekommt das Raster
+keine Breite vorgegeben und vermisst jede Zelle einzeilig. Die Zelle war aber auf 260 pt begrenzt, beim Zeichnen
+brach der Text deshalb um. Die Zeilenhöhe stammte aus der einzeiligen Messung, der umbrochene Text ragte in die
+nächste Zeile.
+
+Gebaut:
+- `TableLayout` in RelayCore (neu): berechnet je Spalte eine feste Breite aus der Breite des längsten Inhalts, des
+  längsten Wortes und dem Platz auf dem Bildschirm. Drei Fälle: Alles passt einzeilig (Spalten so breit wie der
+  Inhalt). Es passt mit Umbruch (jede Spalte behält mindestens 110 pt oder ihren Inhalt, der Rest geht im Verhältnis
+  des Bedarfs an die langen Spalten, kein Scrollen). Es passt auch so nicht (waagerecht scrollen, je Spalte höchstens
+  260 pt wie bisher).
+- `TableBlock` in MarkdownView.swift: Zeilen als `HStack` mit Ausrichtung oben, jede Zelle mit fester Breite. Mit
+  fester Breite meldet der Text seine echte Höhe, die Zeile ist so hoch wie die höchste Zelle. Die verfügbare Breite
+  wird gemessen, bis dahin gilt die Bildschirmbreite abzüglich der Ränder. `TableMeasure` vermisst die Zellen mit
+  der fetten Schrift (Zellen mit Code zusätzlich in Festbreite) und merkt sich das Ergebnis je Tabelle.
+- Gilt überall, wo `MarkdownText` Tabellen zeigt: Sitzungs-Chat, Jarvis-Feld, Dateiansicht, Plan im Terminalmenü.
+- Tests: neun Tests in RelayCore (`TableLayoutTests`). UI-Test `ChatTests.test18_TableLongCells`: Der Mock schickt
+  über die Steuerdatei `trigger_long_table` eine Antwort mit Tabelle (drei Spalten, lange mittlere Zellen) in „API
+  Refactoring“. Geprüft wird an den Rahmen der Zellen (Kennung `tableCell-<Zeile>-<Spalte>`): Die lange Zelle ist
+  mehrzeilig, die nächste Zeile beginnt darunter, die Zellen einer Zeile stehen oben auf gleicher Höhe, die rechte
+  Spalte liegt ganz im Bildschirm.
+
+Entscheidungen:
+- Umbruch vor Scrollen: Bei drei Spalten wie im Screenshot passt die Tabelle jetzt ohne Wischen auf den Bildschirm,
+  die lange Spalte hat dafür mehr Zeilen. Im Eintrag waren beide Wege genannt (scrollbar oder schmale Spalten mit
+  Mindestbreite). Wer lieber breite Spalten und Scrollen will, ändert `TableLayout.comfort`.
+- Die bestehende Tabelle im Mock-Verlauf bleibt unverändert, damit die anderen Chat-Tests dieselben Bilder und
+  Scrollwege behalten. Die Tabelle mit langen Zellen kommt nur auf Anforderung des neuen Tests.
+
+Risiken und nicht geprüft:
+- Swift lief lokal nicht, weder Kompilieren noch Tests. Am iPhone ist nichts davon gesehen. Die Rechnung der
+  RelayCore-Tests ist von Hand nachgerechnet, nicht ausgeführt.
+- Der UI-Test vergleicht Rahmen aus der Bedienungshilfe. Ob der Simulator die Rahmen umbrochener Texte so meldet
+  wie angenommen, zeigt erst die CI.
+- Die Zellbreite wird mit UIKit vermessen, gezeichnet wird mit SwiftUI. Weicht das um wenige Punkte ab, bricht eine
+  Zelle eine Zeile früher um. Überlappen kann dadurch nichts, die Zeile wächst mit.
+- Tabellen mit vielen Spalten scrollen weiter waagerecht, der rechte Teil ist dann erst nach dem Wischen sichtbar.
+- Versionsnummer: Der Zweig `nachtbau/2026-12-07-0930` (Antworten und Entwürfe im Posteingang) trägt ebenfalls
+  0.4.24, ist aber nicht in `main` und nicht veröffentlicht. Dieser Bau zählt laut Auftrag von `main` und dem Tag
+  v0.4.23 hoch. Kommt der Zweig vom 07.12. später dazu, braucht er eine neue Nummer und einen eigenen Abschnitt im
+  Changelog.
+
+Offen für Martin:
+- Am iPhone eine Antwort mit Tabelle ansehen (etwa die aus „Wochenstart“) und sagen, ob die Spalten so passen oder
+  ob du lieber breitere Spalten mit Wischen willst.
