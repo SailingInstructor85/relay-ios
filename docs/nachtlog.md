@@ -1637,3 +1637,24 @@ Risiken und nicht geprüft:
 Offen für Martin:
 - Am iPhone eine Antwort mit Tabelle ansehen (etwa die aus „Wochenstart“) und sagen, ob die Spalten so passen oder
   ob du lieber breitere Spalten mit Wischen willst.
+
+### Reparatur nach roter CI (Lauf 48148468761)
+
+Befund: Kein Test ist gescheitert. Im Teil „info“ (InfoTests, 35 Testfälle) lief der Schritt „UI-Tests“ nach
+45 Minuten in sein Zeitlimit, mitten in `test28_JarvisHandOver`. Alle bis dahin gelaufenen Fälle waren grün, einzelne
+aber sehr langsam (`test21_Routines` 359 s, `test26_PhoneAccess` 484 s). Das Abbild des Hauptthreads zeigt keinen
+App-Code, sondern die Abfrage des Elementbaums durch XCTest. Der Teil war schon vorher an der Grenze: 43 und
+45 Minuten in den grünen Läufen 47634111360 und 47628825511, an anderen Tagen 23 bis 38 Minuten. Die Tabellenänderung
+dieses Laufs berührt InfoTests nicht, ihr Teil „chat“ war grün.
+
+Behoben: Die elf Jarvis-Fälle (`test10`, `test11`, `test25`, `test28` bis `test35`) stehen jetzt in der eigenen Klasse
+`JarvisTests` (weiter in `App/UITests/FeatureTests.swift`, Inhalt unverändert) und laufen als sechster CI-Teil
+„jarvis“ mit eigenem Simulator. Kein Test wurde gestrichen oder gelockert, das Zeitlimit bleibt bei 45 Minuten.
+Verweise in `feature-parity.md` und `jarvis-dokumente.md` zeigen auf die neue Klasse. Ältere Einträge in diesem
+Nachtlog nennen die Fälle weiter unter `InfoTests`.
+
+Nicht geprüft: Die UI-Tests laufen nur in der CI. Lokal ist die Datei nur syntaktisch geprüft (`swiftc -parse`). Ob
+beide Teile jetzt sicher unter dem Limit bleiben, zeigt der nächste Lauf. Bildnamen der Jarvis-Fälle im Artefakt
+beginnen nun mit `JarvisTests-`. Der Teil „liste“ wurde im selben Lauf nach 20 Minuten abgebrochen (cancelled), GitHub
+führt für ihn keinen einzigen Schritt. ListTests, NewSessionTests und SetupTests sind auf diesem Stand also nicht
+gelaufen. Die Ursache ist nicht untersucht, am Code liegt es nach den vorhandenen Angaben nicht.

@@ -278,6 +278,183 @@ final class InfoTests: RelayTestCase {
         }
     }
 
+    func test12_Settings() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        settle(1.5)
+        shot("einstellungen-oben")
+        for i in 1...6 {
+            app.swipeUp(); settle(0.5)
+            shot("einstellungen-scroll-\(i)")
+        }
+    }
+
+    func test13_NotificationSettingsAndQuietHours() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        for _ in 0..<2 { app.swipeUp() }
+        if let t = find("Ruhezeiten") {
+            _ = t
+        }
+        shot("mitteilungen-abschnitt")
+        let sw = app.switches["Ruhezeiten"]
+        if sw.exists { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.8); shot("ruhezeiten-an"); expect("Von", 2, soft: true) }
+        let sw2 = app.switches["Still, wenn ich am PC bin"]
+        if sw2.exists { sw2.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.5); shot("still-am-pc") }
+    }
+
+    func test14_VoiceSettings() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        for _ in 0..<5 {
+            if has("Sprache und Stimme", 0.5) { break }
+            app.swipeUp()
+        }
+        shot("sprache-stimme")
+        expect("Erkennungssprache", 2, soft: true)
+        tap("Testen", 1, soft: true)
+        settle(1); shot("sprache-testen")
+    }
+
+    func test15_ProfileEditor() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        for _ in 0..<8 { if has("Persönliche Angaben", 0.4) { break }; app.swipeUp() }
+        tap("Persönliche Angaben", soft: true)
+        settle(2)
+        shot("profil")
+        expect("Erika", 3, soft: true)
+        let f = app.textFields.matching(NSPredicate(format: "value CONTAINS 'Musterstadt'")).firstMatch
+        if f.exists { f.tap(); f.typeText("x"); dismissKeyboard() }
+        shot("profil-geaendert")
+        tap("Auf dem Desktop speichern", 2, soft: true)
+        settle(1.5); shot("profil-gespeichert")
+    }
+
+    func test16_JarvisAgentSettings() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        // Der Abschnitt fragt `get_config` erst ab, wenn eine seiner Zeilen gebaut ist (List baut nur, was im Bild
+        // ist). Die Überschrift allein am unteren Bildrand genügt dafür nicht, und wie hoch die Abschnitte darüber
+        // sind, hängt an Daten mit Uhrzeit (Nutzung, Prognose). Deshalb weiterscrollen, bis der feste Hinweistext
+        // des Abschnitts im Baum steht oder die Abfrage beim Mock angekommen ist.
+        var header = false, content = false
+        for _ in 0..<14 {
+            header = header || has("Jarvis-Agent", 0.4)
+            if has("Der Agent, der Jarvis antwortet", 0.4) { content = true; break }
+            if mockReceived("get_config", timeout: 0.1) { break }
+            if header { app.swipeUp(velocity: .slow) } else { app.swipeUp() }
+        }
+        shot("jarvis-agent")
+        XCTAssertTrue(mockReceived("get_config", timeout: 15),
+                      "Kein get_config beim Mock. Überschrift „Jarvis-Agent“ gesehen: \(header), Hinweistext des Abschnitts gesehen: \(content), Einstellungen offen: \(app.navigationBars["Einstellungen"].exists), „Nur verbunden einstellbar“: \(has("Nur verbunden einstellbar", 0.5)), „Lade“: \(has("Lade ...", 0.5))")
+    }
+
+    func test17_ChatSettings() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        for _ in 0..<10 { if has("Return sendet", 0.4) { break }; app.swipeUp() }
+        shot("sitzungs-einstellungen")
+        let sw = app.switches["Return sendet"]
+        if sw.exists { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.5); shot("return-sendet-an") }
+    }
+
+    func test18_HostKeyForget() {
+        launchConnected()
+        mainMenu("Einstellungen")
+        settle(1)
+        shot("hostkey-vor")
+        for _ in 0..<3 where !has("Host-Schlüssel vergessen", 0.5) { app.swipeUp() }
+        tap("Host-Schlüssel vergessen", soft: true)
+        settle(5)
+        shot("hostkey-neu-gepinnt")
+    }
+
+    func test19_LocationRequest() {
+        launchConnected()
+        ctl("trigger_location")
+        settle(3)
+        shot("standortanfrage")
+    }
+
+    func test26_PhoneAccess() {
+        // Telefonzugriff Stufe 1: Bereich Geräteinfos einschalten (phone_caps), ein Befehl vom Gateway wird ohne
+        // Rückfrage beantwortet und steht im Verlauf; mit Not-Aus lehnt die App ab.
+        launchConnected()
+        mainMenu("Einstellungen")
+        settle(1)
+        reveal("Telefonzugriff für Agenten")
+        tapID("phoneAccessLink")
+        settle(1)
+        expect("Not-Aus")
+        switchOn("phoneArea-device")
+        XCTAssertTrue(mockReceived("phone_caps", where: { p in (p["areas"] as? [String])?.contains("device") == true }, timeout: 10),
+                      "phone_caps ohne Geräteinfos")
+        shot("telefonzugriff")
+        ctl("trigger_phone_command")
+        XCTAssertTrue(mockReceived("phone_command_result", where: { p in
+            (p["request_id"] as? String) == "pc-1" && (p["ok"] as? Bool) == true && (p["result"] as? [String: Any])?["ios"] != nil
+        }, timeout: 15), "keine Geräteinfos beim Gateway")
+        tapID("phoneLog")
+        expect("Geräteinfos")
+        expect("erledigt")
+        shot("telefonzugriff-verlauf")
+        back()
+        switchOn("phoneKill")
+        XCTAssertTrue(mockReceived("phone_caps", where: { p in (p["killswitch"] as? Bool) == true }, timeout: 10), "Not-Aus nicht gemeldet")
+        ctl("trigger_phone_command_2")
+        XCTAssertTrue(mockReceived("phone_command_result", where: { p in
+            (p["request_id"] as? String) == "pc-2" && (p["error"] as? String) == "killswitch"
+        }, timeout: 15), "Not-Aus hat den Befehl nicht abgelehnt")
+    }
+
+    func test27_TailscaleSettings() {
+        // Einstellungen → Status → „Tailscale verbinden“: Name des Kurzbefehls und Anleitung. Der Hinweis über der
+        // Liste erscheint im Test nicht (127.0.0.1 ist keine Tailscale-Adresse).
+        launchConnected()
+        XCTAssertFalse(id("tailscaleConnect").exists, "Tailscale-Hinweis trotz Verbindung")
+        mainMenu("Einstellungen")
+        settle(1)
+        XCTAssertTrue(reveal("Tailscale verbinden"), "Eintrag Tailscale fehlt")
+        tapID("tailscaleSettings")
+        expect("So legst du ihn an")
+        XCTAssertTrue(id("tailscaleShortcutName").waitForExistence(timeout: 5), "Feld für den Kurzbefehl fehlt")
+        shot("tailscale-einstellungen")
+    }
+
+    /// Schaltet einen Schalter per Kennung ein (Tipp auf den Schalter rechts in der Zeile).
+    private func switchOn(_ ident: String) {
+        let sw = app.switches[ident]
+        guard sw.waitForExistence(timeout: 5) else { XCTFail("Schalter fehlt: \(ident)"); shot("fehlt-" + ident); return }
+        if (sw.value as? String) != "1" { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.8) }
+        XCTAssertEqual(sw.value as? String, "1", "Schalter nicht an: \(ident)")
+    }
+
+    func test23_UsageLogAndReport() {
+        // Nutzungsprotokoll: Abschnitt direkt unter „Status“, „Protokoll jetzt senden“ schickt usage_put ans Gateway,
+        // „Fehler melden“ schickt Beschreibung und Ereignisse, ohne Haken keine Inhalte.
+        launchConnected()
+        mainMenu("Einstellungen")
+        settle(1)
+        reveal("Protokoll jetzt senden")
+        shot("nutzungsprotokoll")
+        tapID("usageSend")
+        XCTAssertTrue(mockReceived("usage_put", timeout: 10), "kein usage_put beim Gateway")
+        reveal("Fehler melden")
+        tapID("usageReport")
+        typeInto("reportText", "Senden hängt im Test")
+        settle(0.5)
+        shot("fehler-melden")
+        tapID("reportSend")
+        XCTAssertTrue(mockReceived("usage_report", where: { p in
+            (p["text"] as? String) == "Senden hängt im Test" && p["contents"] == nil && (p["events"] as? [Any]) != nil
+        }, timeout: 10), "keine Fehlermeldung beim Gateway (oder mit Inhalten)")
+    }
+}
+
+// Jarvis-Feld und Jarvis-Chat. Eigene Klasse und eigener CI-Teil: zusammen mit InfoTests lief der Teil „info“
+// 43 bis 45 Minuten und in Lauf 48148468761 ohne einen gescheiterten Test in das Zeitlimit des Schritts.
+final class JarvisTests: RelayTestCase {
     func test10_Jarvis() {
         launchConnected()
         mainMenu("Jarvis fragen")
@@ -685,178 +862,5 @@ final class InfoTests: RelayTestCase {
         } else {
             notes.append("Jarvis: Link „Bericht“ nicht als Element im Baum")
         }
-    }
-
-    func test12_Settings() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        settle(1.5)
-        shot("einstellungen-oben")
-        for i in 1...6 {
-            app.swipeUp(); settle(0.5)
-            shot("einstellungen-scroll-\(i)")
-        }
-    }
-
-    func test13_NotificationSettingsAndQuietHours() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        for _ in 0..<2 { app.swipeUp() }
-        if let t = find("Ruhezeiten") {
-            _ = t
-        }
-        shot("mitteilungen-abschnitt")
-        let sw = app.switches["Ruhezeiten"]
-        if sw.exists { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.8); shot("ruhezeiten-an"); expect("Von", 2, soft: true) }
-        let sw2 = app.switches["Still, wenn ich am PC bin"]
-        if sw2.exists { sw2.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.5); shot("still-am-pc") }
-    }
-
-    func test14_VoiceSettings() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        for _ in 0..<5 {
-            if has("Sprache und Stimme", 0.5) { break }
-            app.swipeUp()
-        }
-        shot("sprache-stimme")
-        expect("Erkennungssprache", 2, soft: true)
-        tap("Testen", 1, soft: true)
-        settle(1); shot("sprache-testen")
-    }
-
-    func test15_ProfileEditor() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        for _ in 0..<8 { if has("Persönliche Angaben", 0.4) { break }; app.swipeUp() }
-        tap("Persönliche Angaben", soft: true)
-        settle(2)
-        shot("profil")
-        expect("Erika", 3, soft: true)
-        let f = app.textFields.matching(NSPredicate(format: "value CONTAINS 'Musterstadt'")).firstMatch
-        if f.exists { f.tap(); f.typeText("x"); dismissKeyboard() }
-        shot("profil-geaendert")
-        tap("Auf dem Desktop speichern", 2, soft: true)
-        settle(1.5); shot("profil-gespeichert")
-    }
-
-    func test16_JarvisAgentSettings() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        // Der Abschnitt fragt `get_config` erst ab, wenn eine seiner Zeilen gebaut ist (List baut nur, was im Bild
-        // ist). Die Überschrift allein am unteren Bildrand genügt dafür nicht, und wie hoch die Abschnitte darüber
-        // sind, hängt an Daten mit Uhrzeit (Nutzung, Prognose). Deshalb weiterscrollen, bis der feste Hinweistext
-        // des Abschnitts im Baum steht oder die Abfrage beim Mock angekommen ist.
-        var header = false, content = false
-        for _ in 0..<14 {
-            header = header || has("Jarvis-Agent", 0.4)
-            if has("Der Agent, der Jarvis antwortet", 0.4) { content = true; break }
-            if mockReceived("get_config", timeout: 0.1) { break }
-            if header { app.swipeUp(velocity: .slow) } else { app.swipeUp() }
-        }
-        shot("jarvis-agent")
-        XCTAssertTrue(mockReceived("get_config", timeout: 15),
-                      "Kein get_config beim Mock. Überschrift „Jarvis-Agent“ gesehen: \(header), Hinweistext des Abschnitts gesehen: \(content), Einstellungen offen: \(app.navigationBars["Einstellungen"].exists), „Nur verbunden einstellbar“: \(has("Nur verbunden einstellbar", 0.5)), „Lade“: \(has("Lade ...", 0.5))")
-    }
-
-    func test17_ChatSettings() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        for _ in 0..<10 { if has("Return sendet", 0.4) { break }; app.swipeUp() }
-        shot("sitzungs-einstellungen")
-        let sw = app.switches["Return sendet"]
-        if sw.exists { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.5); shot("return-sendet-an") }
-    }
-
-    func test18_HostKeyForget() {
-        launchConnected()
-        mainMenu("Einstellungen")
-        settle(1)
-        shot("hostkey-vor")
-        for _ in 0..<3 where !has("Host-Schlüssel vergessen", 0.5) { app.swipeUp() }
-        tap("Host-Schlüssel vergessen", soft: true)
-        settle(5)
-        shot("hostkey-neu-gepinnt")
-    }
-
-    func test19_LocationRequest() {
-        launchConnected()
-        ctl("trigger_location")
-        settle(3)
-        shot("standortanfrage")
-    }
-
-    func test26_PhoneAccess() {
-        // Telefonzugriff Stufe 1: Bereich Geräteinfos einschalten (phone_caps), ein Befehl vom Gateway wird ohne
-        // Rückfrage beantwortet und steht im Verlauf; mit Not-Aus lehnt die App ab.
-        launchConnected()
-        mainMenu("Einstellungen")
-        settle(1)
-        reveal("Telefonzugriff für Agenten")
-        tapID("phoneAccessLink")
-        settle(1)
-        expect("Not-Aus")
-        switchOn("phoneArea-device")
-        XCTAssertTrue(mockReceived("phone_caps", where: { p in (p["areas"] as? [String])?.contains("device") == true }, timeout: 10),
-                      "phone_caps ohne Geräteinfos")
-        shot("telefonzugriff")
-        ctl("trigger_phone_command")
-        XCTAssertTrue(mockReceived("phone_command_result", where: { p in
-            (p["request_id"] as? String) == "pc-1" && (p["ok"] as? Bool) == true && (p["result"] as? [String: Any])?["ios"] != nil
-        }, timeout: 15), "keine Geräteinfos beim Gateway")
-        tapID("phoneLog")
-        expect("Geräteinfos")
-        expect("erledigt")
-        shot("telefonzugriff-verlauf")
-        back()
-        switchOn("phoneKill")
-        XCTAssertTrue(mockReceived("phone_caps", where: { p in (p["killswitch"] as? Bool) == true }, timeout: 10), "Not-Aus nicht gemeldet")
-        ctl("trigger_phone_command_2")
-        XCTAssertTrue(mockReceived("phone_command_result", where: { p in
-            (p["request_id"] as? String) == "pc-2" && (p["error"] as? String) == "killswitch"
-        }, timeout: 15), "Not-Aus hat den Befehl nicht abgelehnt")
-    }
-
-    func test27_TailscaleSettings() {
-        // Einstellungen → Status → „Tailscale verbinden“: Name des Kurzbefehls und Anleitung. Der Hinweis über der
-        // Liste erscheint im Test nicht (127.0.0.1 ist keine Tailscale-Adresse).
-        launchConnected()
-        XCTAssertFalse(id("tailscaleConnect").exists, "Tailscale-Hinweis trotz Verbindung")
-        mainMenu("Einstellungen")
-        settle(1)
-        XCTAssertTrue(reveal("Tailscale verbinden"), "Eintrag Tailscale fehlt")
-        tapID("tailscaleSettings")
-        expect("So legst du ihn an")
-        XCTAssertTrue(id("tailscaleShortcutName").waitForExistence(timeout: 5), "Feld für den Kurzbefehl fehlt")
-        shot("tailscale-einstellungen")
-    }
-
-    /// Schaltet einen Schalter per Kennung ein (Tipp auf den Schalter rechts in der Zeile).
-    private func switchOn(_ ident: String) {
-        let sw = app.switches[ident]
-        guard sw.waitForExistence(timeout: 5) else { XCTFail("Schalter fehlt: \(ident)"); shot("fehlt-" + ident); return }
-        if (sw.value as? String) != "1" { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); settle(0.8) }
-        XCTAssertEqual(sw.value as? String, "1", "Schalter nicht an: \(ident)")
-    }
-
-    func test23_UsageLogAndReport() {
-        // Nutzungsprotokoll: Abschnitt direkt unter „Status“, „Protokoll jetzt senden“ schickt usage_put ans Gateway,
-        // „Fehler melden“ schickt Beschreibung und Ereignisse, ohne Haken keine Inhalte.
-        launchConnected()
-        mainMenu("Einstellungen")
-        settle(1)
-        reveal("Protokoll jetzt senden")
-        shot("nutzungsprotokoll")
-        tapID("usageSend")
-        XCTAssertTrue(mockReceived("usage_put", timeout: 10), "kein usage_put beim Gateway")
-        reveal("Fehler melden")
-        tapID("usageReport")
-        typeInto("reportText", "Senden hängt im Test")
-        settle(0.5)
-        shot("fehler-melden")
-        tapID("reportSend")
-        XCTAssertTrue(mockReceived("usage_report", where: { p in
-            (p["text"] as? String) == "Senden hängt im Test" && p["contents"] == nil && (p["events"] as? [Any]) != nil
-        }, timeout: 10), "keine Fehlermeldung beim Gateway (oder mit Inhalten)")
     }
 }

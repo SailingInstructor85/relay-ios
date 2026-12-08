@@ -67,5 +67,5 @@ Der Prompt liegt am PC und gehört nicht zu diesem Repo, er ist mit diesem Bau n
 
 ## Stand
 
-Geprüft wird im Simulator der CI (UI-Test `InfoTests.test33_JarvisGivesDocument` gegen das Mock-Gateway). Am iPhone
+Geprüft wird im Simulator der CI (UI-Test `JarvisTests.test33_JarvisGivesDocument` gegen das Mock-Gateway). Am iPhone
 mit einem echten PDF aus `~/Dokumente` noch nicht ausprobiert.
