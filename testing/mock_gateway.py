@@ -13,7 +13,8 @@ Control files in $MOCK_DIR/control (the UI tests or the CI script create them):
                  chief's later result for the Jarvis chat), rueckfrage, rueckfrage_pc (R1 answered at the
                  PC: rueckfrage_resolved), send_request, pc_detach, pc_attach,
                  cloud, desktop_sleep, location, end_session, routine_run,
-                 phone_command, phone_command_2, late_reply (an answer in "API Refactoring"; left in the control
+                 phone_command, phone_command_2, long_table (an answer in "API Refactoring" with a table whose
+                 cells wrap), late_reply (an answer in "API Refactoring"; left in the control
                  directory while offline, the next connection emits it), desk_to_tmux ("Skript ohne tmux" now runs in tmux)
   routines_off   the team is not configured: routines, routine_run, routine_set, team_send answer enabled: false
   inbox_off      a gateway without inbox and calendar: inbox_feed, inbox_search, inbox_mail, inbox_mail_suggest and
@@ -270,6 +271,18 @@ RICH = [
     ("assistant", "In `notes.txt` stehen drei Zeilen. Ausserdem habe ich lange Zeilen getestet: Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam, quis nostrud exercitation.",
      [{"name": "Read", "summary": "notes.txt", "path": f"{W}/notes.txt"}, {"name": "Grep", "summary": "TODO"}], [file_obj(f"{W}/notes.txt")]),
 ]
+
+
+# Tabelle mit langen Zellen: Die mittlere Spalte bricht auf dem iPhone über mehrere Zeilen um.
+LONG_TABLE = """Offene Punkte:
+
+| Nr | Inhalt | Stand |
+|---|---|---|
+| A1 | Agentenpost mit dem Kollegen: Absender ist die neue Adresse, Nummern fortlaufend, senden nur nach deinem Ja | steht |
+| A2 | Mietstreit: zuerst in der Akte lesen (Urteil, Streitwertbeschluss) | steht |
+| B1 | Chor: Bei neuem Scan eines vorhandenen Liedes die bessere Fassung behalten, dazu Ablage und Reihenfolge des Hefts | mit der alten Fassung abgeglichen |
+
+Antworte mit ja."""
 
 
 def transcript_for(key, extra):
@@ -1466,6 +1479,14 @@ def trigger(name):
             m = tmsg(1000 + len(arr), "assistant", "Antwort nach der Trennung: die zwei Dateien sind gedreht und abgelegt.")
             arr.append(m)
             st["overrides"].setdefault(K["idle"], {}).update(last_message=m["text"], last_activity=time.time())
+            return m
+        emit_append(K["idle"], [mutate(f)])
+    elif name == "long_table":  # eine Antwort mit Tabelle, deren Zellen umbrechen (Zeilenhöhe, 08.12.2026)
+        def f(st):
+            arr = st["extra_msgs"].setdefault(K["idle"], [])
+            m = tmsg(1000 + len(arr), "assistant", LONG_TABLE)
+            arr.append(m)
+            st["overrides"].setdefault(K["idle"], {}).update(last_message="Offene Punkte als Tabelle.", last_activity=time.time())
             return m
         emit_append(K["idle"], [mutate(f)])
     elif name == "desk_to_tmux":  # am PC beendet und mit `claude --resume` in tmux neu geöffnet: Senden geht wieder

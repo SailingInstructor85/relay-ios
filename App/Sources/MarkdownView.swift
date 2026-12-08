@@ -270,32 +270,98 @@ struct CodeBlock: View {
     }
 }
 
+/// Tabelle im Chat und in der Dateiansicht. Jede Zelle bekommt eine feste Breite (`TableLayout` in RelayCore), damit
+/// langer Text umbricht und die Zeile so hoch wird wie ihre höchste Zelle. Zellen stehen oben. Passt die Tabelle
+/// auch mit Umbruch nicht in die Breite, scrollt sie waagerecht.
 struct TableBlock: View {
     let header: [String]
     let rows: [[String]]
     let right: [Bool]
+    /// Breite, die die Tabelle auf dem Bildschirm hat; 0, solange sie noch nicht gemessen ist.
+    @State private var available: CGFloat = 0
+    /// Nur gelesen, damit die Spalten bei geänderter Schriftgröße neu berechnet werden.
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let widths = columnWidths()
         ScrollView(.horizontal, showsIndicators: true) {
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                GridRow {
-                    ForEach(Array(header.enumerated()), id: \.offset) { i, h in
-                        cell(h).font(.footnote.bold()).gridColumnAlignment(right.indices.contains(i) && right[i] ? .trailing : .leading)
-                    }
-                }
+            VStack(alignment: .leading, spacing: 6) {
+                row(header, index: 0, widths: widths, bold: true)
                 Divider()
-                ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                    GridRow {
-                        ForEach(Array(r.enumerated()), id: \.offset) { _, c in cell(c).font(.footnote) }
-                    }
+                ForEach(Array(rows.enumerated()), id: \.offset) { r, cells in
+                    row(cells, index: r + 1, widths: widths, bold: false)
                 }
             }
-            .padding(8)
+            .frame(width: CGFloat(TableLayout.contentWidth(widths)), alignment: .leading)
+            .padding(CGFloat(TableLayout.padding))
         }
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+        .background(GeometryReader { g in
+            Color.clear.onChange(of: g.size.width, initial: true) { _, w in available = w }
+        })
     }
 
-    private func cell(_ s: String) -> some View {
-        Text(MarkdownText.inline(s)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: 260, alignment: .leading)
+    private func row(_ cells: [String], index: Int, widths: [Double], bold: Bool) -> some View {
+        HStack(alignment: .top, spacing: CGFloat(TableLayout.spacing)) {
+            ForEach(Array(widths.enumerated()), id: \.offset) { c, w in
+                let trailing = right.indices.contains(c) && right[c]
+                Text(MarkdownText.inline(cells.indices.contains(c) ? cells[c] : ""))
+                    .font(bold ? .footnote.bold() : .footnote)
+                    .multilineTextAlignment(trailing ? .trailing : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: CGFloat(w), alignment: trailing ? .topTrailing : .topLeading)
+                    .accessibilityIdentifier(TableLayout.cellID(row: index, column: c))
+            }
+        }
+    }
+
+    /// Spaltenbreiten aus den vermessenen Zellen und der verfügbaren Breite. Ist die Breite noch nicht gemessen, gilt
+    /// die Bildschirmbreite abzüglich der Ränder des Chats.
+    @MainActor private func columnWidths() -> [Double] {
+        _ = typeSize
+        let m = TableMeasure.columns(header: header, rows: rows)
+        let room = available > 0 ? available : UIScreen.main.bounds.width - 32
+        return TableLayout.widths(natural: m.natural, word: m.word, available: Double(room))
+    }
+}
+
+/// Vermisst die Zellen einer Tabelle: je Spalte die Breite des längsten Inhalts in einer Zeile und des längsten Wortes.
+/// Gemessen wird mit der fetten Schrift der Kopfzeile (und für Zellen mit Code zusätzlich in Festbreite), also eher
+/// zu breit als zu schmal. Ist eine Spalte dadurch etwas zu schmal, bricht der Text um und die Zeile wächst mit.
+@MainActor
+enum TableMeasure {
+    struct Columns { let natural: [Double], word: [Double] }
+    private static var cache: [Int: Columns] = [:]
+
+    static func columns(header: [String], rows: [[String]]) -> Columns {
+        let size = UIFont.preferredFont(forTextStyle: .footnote).pointSize
+        var h = Hasher()
+        h.combine(header); h.combine(rows); h.combine(size)
+        let key = h.finalize()
+        if let c = cache[key] { return c }
+        let bold = UIFont.systemFont(ofSize: size, weight: .bold)
+        let mono = UIFont.monospacedSystemFont(ofSize: size, weight: .bold)
+        var natural = [Double](repeating: 1, count: header.count)
+        var word = [Double](repeating: 0, count: header.count)
+        for cells in [header] + rows {
+            for c in 0..<header.count where cells.indices.contains(c) {
+                let plain = String(MarkdownText.inline(cells[c]).characters)
+                let fonts = cells[c].contains("`") ? [bold, mono] : [bold]
+                for line in plain.components(separatedBy: "\n") {
+                    natural[c] = max(natural[c], width(line, fonts))
+                }
+                word[c] = max(word[c], width(TableLayout.longestWord(plain), fonts))
+            }
+        }
+        let out = Columns(natural: natural, word: word)
+        if cache.count > 200 { cache.removeAll() }
+        cache[key] = out
+        return out
+    }
+
+    private static func width(_ s: String, _ fonts: [UIFont]) -> Double {
+        guard !s.isEmpty else { return 0 }
+        let w = fonts.map { (s as NSString).size(withAttributes: [.font: $0]).width }.max() ?? 0
+        return Double(ceil(w)) + 2
     }
 }
