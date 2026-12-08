@@ -66,7 +66,10 @@ public enum TableLayout {
 
     /// Das längste Wort eines Zelltextes (an Leerraum getrennt), für die Untergrenze der Spalte.
     public static func longestWord(_ s: String) -> String {
-        s.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" }).max(by: { $0.count < $1.count }).map(String.init) ?? ""
+        // Typ ausdrücklich: Ohne ihn passen Sequence.split und Collection.split, der Aufruf ist mehrdeutig.
+        let words: [Substring] = s.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" })
+        guard let longest = words.max(by: { $0.count < $1.count }) else { return "" }
+        return String(longest)
     }
 
     /// Kennung einer Zelle für UI-Tests: Zeile 0 ist die Kopfzeile.
