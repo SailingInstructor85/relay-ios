@@ -222,18 +222,37 @@ class RelayTestCase: XCTestCase {
 
     /// Scrollt eine Seite (kein List), bis ein Eintrag antippbar ist. Anders als `reveal` ohne Ziehen nach unten am
     /// Anfang, damit nichts neu geladen wird.
+    /// Antippbar heißt hier auch: Die Mitte des Eintrags liegt über der schwebenden Eingabeleiste und der Tab-Leiste.
+    /// `isHittable` allein reicht nicht. In CI-Lauf 48175947748 lag die Karte „API Refactoring“ nach dem ersten
+    /// Wischen unter der Eingabeleiste von Heute, galt als antippbar, und der Tipp öffnete nichts.
     @discardableResult
     func revealInPage(_ s: String) -> Bool {
-        for _ in 0..<4 { if let e = find(s), e.isHittable { return true }; Thread.sleep(forTimeInterval: 0.3) }
+        for _ in 0..<4 { if let e = find(s), isClear(e) { return true }; Thread.sleep(forTimeInterval: 0.3) }
         for _ in 0..<4 {
             app.swipeUp(velocity: .slow)
-            if let e = find(s), e.isHittable { return true }
+            if let e = find(s), isClear(e) { return true }
         }
         for _ in 0..<5 {
             app.swipeDown(velocity: .slow)
-            if let e = find(s), e.isHittable { return true }
+            if let e = find(s), isClear(e) { return true }
         }
         return false
+    }
+
+    /// Das Element ist antippbar und seine Mitte liegt über allem, was unten über dem Inhalt schwebt.
+    private func isClear(_ e: XCUIElement) -> Bool {
+        e.isHittable && e.frame.midY < floatingTop() - 4
+    }
+
+    /// Oberkante der schwebenden Leisten am unteren Rand: Eingabeleiste von Heute (`todayInput`) und Tab-Leiste.
+    /// Ohne Leisten die Unterkante der App.
+    private func floatingTop() -> CGFloat {
+        var top = app.frame.maxY
+        let input = id("todayInput")
+        if input.exists, input.isHittable { top = min(top, input.frame.minY) }
+        let bar = app.tabBars.firstMatch
+        if bar.exists, bar.isHittable { top = min(top, bar.frame.minY) }
+        return top
     }
 
     /// Scrollt die Liste, bis ein Eintrag sichtbar ist (List rendert nur, was auf dem Bildschirm ist).

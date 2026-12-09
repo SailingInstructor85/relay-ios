@@ -1666,3 +1666,21 @@ Risiken und nicht geprüft:
 Offen für Martin:
 - Am iPhone eine Antwort mit Tabelle ansehen (etwa die aus „Wochenstart“) und sagen, ob die Spalten so passen oder
   ob du lieber breitere Spalten mit Wischen willst.
+
+Nachtrag CI, Runde 1 (Lauf 48175947748, 09.12.2026):
+- Alle Teile grün (auch „chat“ mit dem Tabellentest und der neue Teil „jarvis“), nur „design“ rot. Im ersten Versuch
+  bekam „design“ 15 Minuten lang keinen macOS-Läufer von GitHub und wurde ohne einen Schritt abgebrochen („The job
+  was not acquired by Runner of type hosted“). Der Fehlerauszug des Skripts war deshalb leer.
+- Dasselbe Muster erklärt die roten Läufe des Vorabends: 48144105012 (ipa, info, design ohne Läufer), 48148468761
+  (liste), 48161311919 (liste, info, jarvis, design; das war die „unbekannte“ Runde 3 des Vorgängers). Auch am 02.12.
+  und 03.12. gab es das schon bei sieben Aufträgen. Es liegt an der Kapazität bei GitHub, nicht am Code.
+- Nur „design“ neu gestartet (`gh run rerun --failed`): Läufer bekommen, 29 Tests grün, `TabTests.test01_HeuteOeffnetSitzung`
+  in beiden Versuchen rot („Chat nicht geöffnet“). Bild und Protokoll: Nach einmal Wischen lag die Karte „API
+  Refactoring“ unter der schwebenden Eingabeleiste von Heute, galt als antippbar, der Tipp öffnete nichts. Im Lauf
+  48148468761 war derselbe Test mit demselben App-Code grün. Heute zeigt keine Tabellen, die Änderung dieses Laufs
+  ist nicht die Ursache, der Test hing an der Wischweite.
+- Korrektur am Testhelfer `revealInPage` (Base.swift): Ein Eintrag gilt erst als antippbar, wenn seine Mitte über der
+  Eingabeleiste von Heute und der Tab-Leiste liegt, sonst wird weiter gewischt. Kein Test gelockert. Nur mit
+  `swiftc -parse` geprüft, der Beleg kommt aus der nächsten CI-Runde.
+- Vorschlag für das Nachtbau-Skript (nicht umgesetzt, liegt außerhalb dieses Auftrags): Wurde ein Teil ohne Schritt
+  abgebrochen, zuerst `gh run rerun --failed` statt einer Reparatur durch den Agenten.
