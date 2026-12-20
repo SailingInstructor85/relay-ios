@@ -883,6 +883,8 @@ final class JarvisTests: RelayTestCase {
         XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("diagramm.png") && $0["thumb"] != nil }),
                       "file_get mit thumb für das Vorschaubild fehlt")
         XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("kurve.svg") }), "file_get für die SVG-Datei fehlt")
+        // Tastatur zu, damit beide Bilder im sichtbaren Teil des Verlaufs liegen
+        if id("hideKeyboard").waitForExistence(timeout: 2) { id("hideKeyboard").tap(); settle(0.8) }
         settle(2)
         shot("jarvis-bild-im-chat")
         // Antippen öffnet das Bild im Vollbild, dafür lädt die App das Original
