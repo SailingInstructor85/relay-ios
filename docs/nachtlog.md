@@ -1684,3 +1684,71 @@ Nachtrag CI, Runde 1 (Lauf 48175947748, 09.12.2026):
   `swiftc -parse` geprüft, der Beleg kommt aus der nächsten CI-Runde.
 - Vorschlag für das Nachtbau-Skript (nicht umgesetzt, liegt außerhalb dieses Auftrags): Wurde ein Teil ohne Schritt
   abgebrochen, zuerst `gh run rerun --failed` statt einer Reparatur durch den Agenten.
+
+## Nachtbau 2026-12-20 02:40 (Version 0.4.25, Bilder, Diagramme und Webseiten im Jarvis-Feld, H-1013)
+
+Zwei Einträge von Martin (20.12.2026): Rückmeldung von Jarvis soll auch in Bildern kommen, „als Diagramme oder als
+fertig gebaute Webseite oder auch hier als Pop-up“, nicht nur in Sprache.
+
+Gebaut, Eintrag 1 (Bilder und Diagramme direkt im Jarvis-Feld):
+- Nennt eine Antwort ein Bild vom PC (PNG, JPG, GIF, WebP, HEIC, BMP, AVIF, SVG), steht es unter der Antwort als
+  Vorschaubild in der Breite des Chats statt als Marke (`JarvisImagePreview`, Kennung `jarvisImage`). Höchstens 520
+  Punkte hoch, damit ein Hochformat nicht den ganzen Schirm füllt.
+- Antippen öffnet die Dateiansicht als Vollbild (`fullScreenCover`) mit dem vorhandenen Zoom. Andere Dateien öffnen
+  weiter als Blatt.
+- Rasterbilder: `file_get` mit `thumb` und 1280 Punkten (das Gateway liefert JPEG bis 2048). Kommt nichts
+  Verkleinertes, das Original bis 8 MB. Sonst die Marke.
+- SVG: Das Gateway verkleinert SVG nie (nachgelesen in `files.py`). Die App lädt die Datei (bis 5 MB) und zeichnet
+  sie in einer Web-Ansicht ohne JavaScript, als `<img>` in einer kleinen Seite neben der Datei im Zwischenspeicher.
+  Das Seitenverhältnis liest `JarvisImages.svgAspect` aus `width`/`height` oder `viewBox`, sonst 4:3.
+- Die Dateiansicht zeigt SVG jetzt überall als Bild mit Zoom (`SvgFileBody`), Quelltext über einen Knopf. Bisher war
+  SVG dort nur Text. `FileKinds.mode` bleibt unverändert (Port von Android, Test `LinksTests`).
+- Vorlesen: `JarvisImages.spoken` macht aus jedem Verweis auf ein Bild „Bild: Dateiname“. Angebunden in
+  `Voice.speakable` (Jarvis spricht Satz für Satz) und `ReadAloud.cleaned` (Vorlesen-Knöpfe).
+
+Gebaut, Eintrag 2 (Webseiten im Pop-up):
+- `JarvisWebSheet`: Blatt mit `WKWebView`, JavaScript an, „Schließen“, „Seite zurück“, „Neu laden“, „In Safari
+  öffnen“ (nur Seiten aus dem Netz), „Teilen“ (nur Datei vom PC). Die neuen Knöpfe stehen in der Leiste des Blatts,
+  nicht in einer Liste.
+- https-Links aus Jarvis-Antworten öffnen das Blatt (`JarvisView.openLink`). HTML-Dateien vom PC ebenfalls, über den
+  Link im Text und über die Marke (`show`).
+- HTML-Datei vom PC: Die Web-Ansicht lädt `relay-pc://pc/<Pfad>`. `PCFileHandler` beantwortet jede Anfrage über
+  `FileStore` (`file_info`, `file_get`). Relative Verweise lösen sich so von selbst auf, auch aus CSS. Erlaubt ist
+  nur der Ordner der Seite und darunter und nur, was `JarvisFiles.allowed` zulässt (`JarvisWeb.resource`).
+- `target="_blank"` lädt im selben Blatt. `mailto:`, `tel:` und http ohne s gehen nach einem Tipp ans System.
+
+Entscheidungen:
+- Das Bild steht unter dem Text der Antwort, nicht an der Stelle des Links im Satz. Der Antworttext läuft als ein
+  markierbares Textfeld, ein Bild mittendrin hätte den Umbau des Markdown-Aufbaus gebraucht. Reihenfolge wie im Text.
+- Ein Bild wird als „Bild: Dateiname“ mit Endung angesagt, wie im Eintrag verlangt, auch wenn der Link einen
+  sprechenderen Text hat.
+- Nur https im Pop-up. http ohne s lädt eine Web-Ansicht ohne Ausnahme in den App-Einstellungen nicht.
+- Für eine Datei vom PC gibt es „Teilen“ statt „In Safari öffnen“, Safari kann die Datei nicht erreichen.
+- Bilder und Pop-up gelten im Jarvis-Chat. Im Sitzungs-Chat bleibt es bei den Marken (dort neu nur SVG als Bild).
+
+Geprüft in diesem Lauf:
+- `swift test` in RelayCore lokal: 458 Tests, 0 Fehler, darunter `JarvisImagesTests` (6) und `JarvisWebTests` (5).
+- Alle geänderten App-Dateien und die UI-Tests mit `swiftc -parse` (nur Syntax). `mock_gateway.py` lässt sich einlesen.
+- Mock-Gateway: neue Dateien `kurve.svg`, `seite.html`, `logo.png`; Antworten auf „Diagramm“ und „Webseite“.
+  UI-Tests `JarvisTests.test35_JarvisShowsImagesInline` und `test36_JarvisOpensWebPageInSheet`, `test33` angepasst
+  (das PNG ist dort jetzt ein Vorschaubild).
+
+Risiken und nicht geprüft:
+- Der App-Code ist lokal nicht übersetzt, nur auf Syntax geprüft. Typfehler zeigt erst die CI. Am ehesten in
+  `JarvisWebView.swift` (WebKit-Protokolle, Hauptaktor) und `SvgView.swift`.
+- UI-Tests laufen nur in der CI. Harte Prüfpunkte mit Unsicherheit: die Kennung `jarvisWeb` an der Web-Ansicht
+  (ersatzweise zählt jede Web-Ansicht), der Abruf von `logo.png` über das eigene Schema, der Text „Relay Testseite“
+  im Blatt, der Knopf „Quelltext zeigen“ in der SVG-Ansicht.
+- Der Tipp auf den https-Link im Text ist im Test nur ein Hinweis. Er lädt in der CI `example.com`.
+- Am iPhone ist nichts davon gesehen: Schärfe und Höhe der Vorschaubilder, Zoom in der SVG-Ansicht, Verhalten des
+  Verlaufs beim Nachladen der Bilder, claude.ai im Pop-up (Anmeldung, eigene Cookies).
+- Eine Seite vom PC kann per Skript Dateien aus ihrem eigenen Ordner lesen und ins Netz senden. Die Grenze ist der
+  Ordner der Seite. Gedacht ist das für Seiten, die ein eigener Agent gebaut hat.
+- Viele SVG-Bilder in einem langen Verlauf sind je eine Web-Ansicht. Das kostet Speicher, gemessen ist es nicht.
+- Der Prompt von Jarvis und Chief am PC kennt die neuen Möglichkeiten noch nicht. Der Satz dafür steht in
+  `docs/jarvis-dokumente.md`. Der Prompt gehört nicht zu diesem Repo und ist nicht geändert.
+
+Offen für Martin:
+- Am iPhone Jarvis um ein Diagramm als PNG und um eine kleine HTML-Seite bitten und beides ansehen.
+- Entscheiden, ob der Satz aus `docs/jarvis-dokumente.md` in den Prompt von Jarvis und Chief soll.
+- Sagen, ob das Bild an der Stelle des Links im Text stehen soll statt darunter. Das wäre ein eigener Eintrag.

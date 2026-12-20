@@ -2,6 +2,25 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.25 (2026-12-20)
+
+**Neu**
+- Bilder und Diagramme stehen direkt im Jarvis-Feld: Nennt Jarvis oder der Chief in einer Antwort ein Bild vom PC (PNG, JPG, SVG und die übrigen Bildformate), erscheint es unter der Antwort als Vorschaubild in der Breite des Chats. Antippen öffnet es im Vollbild, mit zwei Fingern ziehst du es groß. Langes Drücken bietet Teilen, Sichern und Pfad kopieren.
+- Webseiten öffnen im Pop-up: Ein Link auf eine https-Seite (zum Beispiel ein veröffentlichtes Artefakt von claude.ai) oder auf eine HTML-Datei vom PC öffnet sich in einem Blatt innerhalb von Relay, mit „Schließen“, „Neu laden“ und „In Safari öffnen“. Du bleibst in der App.
+- Eine HTML-Datei vom PC lädt mit ihren Bildern, Stilen und Skripten aus demselben Ordner. So kann Jarvis dir eine fertig gebaute Seite zeigen.
+
+**Geändert**
+- Beim Vorlesen sagt Jarvis für ein Bild „Bild: Dateiname“ statt des Pfads oder des Linktexts.
+- SVG-Dateien zeigt die Dateiansicht jetzt als Bild mit Zoom, auch im Sitzungs-Chat. Der Quelltext bleibt über den Knopf oben rechts erreichbar.
+- Andere Dateien (PDF, Text) stehen wie bisher als Marke unter der Antwort.
+
+Hinweise:
+- Auf einem iPhone ist diese Version noch nicht ausprobiert. Bitte einmal Jarvis um ein Diagramm als PNG und um eine HTML-Seite bitten.
+- Das Bild steht unter dem Text der Antwort, nicht mitten im Satz.
+- Seiten von claude.ai, die eine Anmeldung brauchen, verlangen sie im Pop-up noch einmal. Die Anmeldung von Safari gilt dort nicht. Dafür gibt es „In Safari öffnen“.
+- Eine HTML-Datei vom PC braucht die Verbindung zum PC. „In Safari öffnen“ gibt es für sie nicht, dafür „Teilen“.
+- Links mit http ohne s öffnen weiter in Safari.
+
 ## 0.4.24 (2026-12-08)
 
 **Geändert**

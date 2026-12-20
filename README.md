@@ -189,6 +189,13 @@ iPhone 16 Pro (iOS 17 oder neuer).
   Dateien aus dem Home, nichts aus versteckten Ordnern und nichts mit Zugangsdaten, und nur, was der PC bestätigt.
   Einmal geladen, öffnet sich die Datei auch ohne Verbindung. Schreibweisen, Regeln und der Satz für den Prompt am
   PC: `docs/jarvis-dokumente.md`.
+- **Bilder, Diagramme und Webseiten von Jarvis (seit 0.4.25):** Ist die Datei, die Jarvis nennt, ein Bild (PNG, JPG,
+  SVG und die übrigen Bildformate), steht sie nicht als Marke da, sondern gleich als Vorschaubild in der Breite des
+  Chats, unter dem Text der Antwort. Antippen öffnet das Bild im Vollbild mit Zoom. Beim Vorlesen heißt es „Bild:
+  Dateiname“. Ein Link auf eine https-Seite oder auf eine HTML-Datei vom PC öffnet sich in einem Pop-up innerhalb von
+  Relay (Web-Ansicht mit JavaScript, „Schließen“, „Neu laden“, „In Safari öffnen“ für Seiten aus dem Netz, „Teilen“
+  für eine Datei vom PC). Eine HTML-Datei lädt mit ihren Bildern, Stilen und Skripten aus demselben Ordner und
+  darunter. Links mit http ohne s gehen weiter an Safari. Einzelheiten: `docs/jarvis-dokumente.md`.
 - **Entwürfe bleiben (seit 0.4.15):** Getippter oder diktierter Text, der noch nicht gesendet ist, steht nach einem
   Absturz oder nach dem Wegwischen der App wieder im Feld: im Jarvis-Feld, je Sitzung, im Vault-Chat, je Rückfrage
   („Rückfrage jetzt“, „Dein Zug“, „Hinweise“) und unter „Fehler melden“. Während eines Diktats wird auch das bis dahin Erkannte gesichert. Nach
@@ -307,7 +314,7 @@ Tests unter Linux: `cd RelayCore && swift test`. Ende-zu-Ende-Test gegen ein Gat
   Risiken), `docs/feature-parity.md` (Abgleich mit der Android-App), `docs/rueckfragen.md`, `docs/routinen.md`,
   `docs/pc-tmux.md` (Handy und PC in derselben Sitzung, Wrapper und tmux-Einstellung für den PC), `docs/jarvis-kontext.md`
   (wann Jarvis ein neues Gespräch beginnt, was im Gateway für den Knopf fehlt), `docs/jarvis-dokumente.md` (wie
-  Jarvis eine Datei vom PC im Chat mitgibt, was herausgegeben wird), `docs/jarvis-stimme.md` (Supertonic 3
+  Jarvis eine Datei, ein Bild oder eine Webseite im Chat mitgibt, was herausgegeben wird), `docs/jarvis-stimme.md` (Supertonic 3
   als Jarvis' Stimme: Einrichtung am iPhone, was am PC fehlt), `docs/smart-home.md` (Licht, Heizung und Fernseher über den PC schalten,
   Vertrag für das Gateway), `docs/telefonzugriff.md`
   (Agenten greifen über Relay aufs iPhone zu, Stufe 1 seit 0.3.11), `docs/benachrichtigungen-fremder-apps.md` (Konzept:
