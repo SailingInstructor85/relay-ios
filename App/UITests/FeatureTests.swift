@@ -902,4 +902,53 @@ final class JarvisTests: RelayTestCase {
         shot("jarvis-svg-vollbild")
         tap("Schließen", soft: true)
     }
+
+    /// Webseiten aus Jarvis-Antworten öffnen sich im Pop-up innerhalb von Relay (Martin, 20.12.2026): Eine HTML-Datei
+    /// vom PC lädt in einem Blatt mit Web-Ansicht, samt dem Bild aus demselben Ordner. Das Mock-Gateway antwortet so
+    /// auf eine Frage mit „Webseite“.
+    func test36_JarvisOpensWebPageInSheet() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        typeInto("jarvisInput", "Zeig mir die Webseite")
+        tapID("jarvisSend")
+        XCTAssertTrue(hasSelectableText("Hier ist die Seite", 20) || has("Hier ist die Seite", 2), "Antwort mit der Seite fehlt")
+        XCTAssertTrue(has("Datei seite.html", 15), "Marke für seite.html fehlt")
+        settle(1.5)
+        shot("jarvis-webseite-marke")
+        // Antippen öffnet das Blatt mit der Web-Ansicht; die Seite und ihr Bild kommen vom PC
+        tap("Datei seite.html", 5)
+        // die Web-Ansicht trägt die Kennung jarvisWeb; ersatzweise zählt jede Web-Ansicht (in dieser Antwort gibt es sonst keine)
+        let webOpen = { (t: TimeInterval) -> Bool in self.id("jarvisWeb").waitForExistence(timeout: t) || self.app.webViews.firstMatch.exists }
+        XCTAssertTrue(webOpen(10), "Pop-up mit der Web-Ansicht nicht geöffnet")
+        XCTAssertTrue(has("Schließen", 5), "Schließen-Knopf im Pop-up fehlt")
+        XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("seite.html") }, timeout: 15), "file_get für die Seite fehlt")
+        XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("docs/logo.png") }, timeout: 15),
+                      "das Bild aus dem Ordner der Seite wurde nicht geladen")
+        XCTAssertTrue(has("Relay Testseite", 10), "die Seite steht nicht im Pop-up")
+        // nur Hinweise: der Titel, den das Skript der Seite setzt (JavaScript läuft), und die Knöpfe
+        if !has("mit Skript", 3) { notes.append("Web-Pop-up: der vom Skript gesetzte Titel steht nicht da") }
+        if !has("Neu laden", 2) { notes.append("Web-Pop-up: Knopf „Neu laden“ fehlt") }
+        XCTAssertFalse(id("jarvisWebSafari").exists, "„In Safari öffnen“ bei einer Datei vom PC")
+        settle(1.5)
+        shot("jarvis-webseite-popup")
+        tap("Schließen")
+        settle(1)
+        XCTAssertFalse(id("jarvisWeb").exists || app.webViews.firstMatch.exists, "Pop-up nach „Schließen“ noch offen")
+        // der https-Link im Text öffnet dasselbe Blatt, mit „In Safari öffnen“ (nur Hinweis: Links in markierbarem
+        // Text sind im Test nicht immer als eigenes Element zu fassen, und die Seite selbst braucht das Netz nicht)
+        let link = app.links.matching(NSPredicate(format: "label CONTAINS[c] %@", "example.com")).firstMatch
+        if link.exists {
+            link.tap()
+            if webOpen(8) {
+                if !id("jarvisWebSafari").waitForExistence(timeout: 4) { notes.append("Web-Pop-up: „In Safari öffnen“ fehlt bei einer https-Seite") }
+                shot("jarvis-webseite-https")
+                tap("Schließen", soft: true)
+            } else {
+                notes.append("Jarvis: Tipp auf den https-Link öffnet kein Pop-up")
+            }
+        } else {
+            notes.append("Jarvis: https-Link nicht als Element im Baum")
+        }
+    }
 }

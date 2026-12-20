@@ -140,6 +140,14 @@ KURVE_SVG = b'''<?xml version="1.0" encoding="UTF-8"?>
   <text x="20" y="30" font-size="20" fill="#111">Relay Testkurve</text>
 </svg>
 '''
+SEITE_HTML = b'''<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Testseite</title></head>
+<body><h1>Relay Testseite</h1><p>Eine Seite vom PC mit einem Bild aus demselben Ordner.</p>
+<img src="logo.png" alt="Logo" width="64" height="64">
+<script>document.title = "Relay Testseite mit Skript";</script>
+</body></html>
+'''
 FILES = {
     f"{W}/README.md": (README, "text/markdown", "text"),
     f"{W}/src/main.py": (MAIN_PY, "text/x-python", "text"),
@@ -147,6 +155,8 @@ FILES = {
     f"{W}/docs/diagramm.png": (make_png(), "image/png", "image"),
     f"{W}/docs/bericht.pdf": (make_pdf(), "application/pdf", "pdf"),
     f"{W}/docs/kurve.svg": (KURVE_SVG, "image/svg+xml", "image"),
+    f"{W}/docs/seite.html": (SEITE_HTML, "text/html", "text"),
+    f"{W}/docs/logo.png": (make_png(64, 64), "image/png", "image"),
 }
 
 
@@ -845,6 +855,10 @@ def rpc_ask(p, rid=None):
         # pictures shown right in the chat (JarvisImages): a PNG as a markdown link and an SVG as a path in code marks
         reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist die Auswertung: [Auswertung](~/workspace/webapp/docs/diagramm.png). "
                  f"Die Kurve dazu: `{W}/docs/kurve.svg`.")
+    elif "webseite" in q.lower():
+        # pages opened in a sheet inside the app (JarvisWeb): an HTML file on the PC and an https address
+        reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist die Seite: [Auswertung](~/workspace/webapp/docs/seite.html). "
+                 f"Online steht sie unter https://example.com/relay-test.")
     if cid:
         mutate(lambda st: st["asked"].__setitem__(cid, reply))
     if p.get("status") and rid:  # the lead has the message (only when asked for: older apps read `delta` from every line)

@@ -94,6 +94,8 @@ struct JarvisView: View {
     @State private var viewer: RemoteRef?
     /// Ein Bild aus einer Antwort im Vollbild (mit Zoom); alle anderen Dateien öffnen sich als Blatt (`viewer`).
     @State private var imageViewer: RemoteRef?
+    /// Eine Webseite aus einer Antwort (https oder HTML-Datei vom PC) im Pop-up (`JarvisWebSheet`).
+    @State private var web: JarvisWebTarget?
 
     private static let endID = "jarvisEnd"
     private static let scrollSpace = "jarvisScroll"
@@ -306,6 +308,7 @@ struct JarvisView: View {
         .fullScreenCover(item: $imageViewer) { r in
             FileViewerView(start: r, base: (r.path as NSString).deletingLastPathComponent).environmentObject(model)
         }
+        .sheet(item: $web) { t in JarvisWebSheet(target: t) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addFiles(urls) }
         }
@@ -430,14 +433,27 @@ struct JarvisView: View {
         }
     }
 
-    /// Öffnet eine Datei aus einer Antwort: ein Bild im Vollbild, alles andere als Blatt.
+    /// Öffnet eine Datei aus einer Antwort: ein Bild im Vollbild, eine HTML-Seite im Pop-up mit Web-Ansicht, alles
+    /// andere als Blatt mit der Vorschau.
     private func show(_ ref: RemoteRef) {
-        if ref.isImage || JarvisImages.isSvg(ref.name) { imageViewer = ref } else { viewer = ref }
+        if ref.isImage || JarvisImages.isSvg(ref.name) {
+            imageViewer = ref
+        } else if JarvisWeb.isHtml(ref.name) {
+            web = JarvisWebTarget(page: .local(ref.path), ref: ref)
+        } else {
+            viewer = ref
+        }
     }
 
-    /// Ein Link in einer Antwort wurde angetippt: Eine Datei aus dem Home öffnet die Vorschau, eine andere Datei wird
-    /// nicht herausgegeben (`JarvisFiles.allowed`), Webadressen und andere Ziele gehen ans System.
+    /// Ein Link in einer Antwort wurde angetippt: Eine https-Seite öffnet sich im Pop-up innerhalb von Relay, eine
+    /// Datei aus dem Home in der Vorschau (HTML ebenfalls im Pop-up), eine andere Datei wird nicht herausgegeben
+    /// (`JarvisFiles.allowed`). Alles andere (mailto:, tel:, http ohne s) geht ans System.
     private func openLink(_ url: URL) -> OpenURLAction.Result {
+        if case .web(let address) = JarvisWeb.page(for: url.absoluteString) {
+            UsageRecorder.shared.record("jarvis", "webseite geöffnet", kind: "link")
+            web = JarvisWebTarget(page: .web(address), ref: nil)
+            return .handled
+        }
         guard case .file(let path, _) = LinkTargets.resolve(url.absoluteString) else { return .systemAction }
         guard JarvisFiles.allowed(path) else { error = JarvisFiles.refused; return .handled }
         UsageRecorder.shared.record("jarvis", "dokument geöffnet", kind: "link")
