@@ -92,6 +92,8 @@ struct JarvisView: View {
     @State private var showJump = false
     /// Das Dokument aus einer Antwort, das gerade in der Vorschau offen ist.
     @State private var viewer: RemoteRef?
+    /// Ein Bild aus einer Antwort im Vollbild (mit Zoom); alle anderen Dateien öffnen sich als Blatt (`viewer`).
+    @State private var imageViewer: RemoteRef?
 
     private static let endID = "jarvisEnd"
     private static let scrollSpace = "jarvisScroll"
@@ -301,6 +303,9 @@ struct JarvisView: View {
         .sheet(item: $viewer) { r in
             FileViewerView(start: r, base: (r.path as NSString).deletingLastPathComponent).environmentObject(model)
         }
+        .fullScreenCover(item: $imageViewer) { r in
+            FileViewerView(start: r, base: (r.path as NSString).deletingLastPathComponent).environmentObject(model)
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addFiles(urls) }
         }
@@ -418,11 +423,16 @@ struct JarvisView: View {
         Task {
             if model.state == .connected, let fresh = try? await FileStore.shared.info(ref.path) {
                 JarvisFileRefs.refresh(fresh)
-                viewer = fresh
+                show(fresh)
             } else {
-                viewer = ref
+                show(ref)
             }
         }
+    }
+
+    /// Öffnet eine Datei aus einer Antwort: ein Bild im Vollbild, alles andere als Blatt.
+    private func show(_ ref: RemoteRef) {
+        if ref.isImage || JarvisImages.isSvg(ref.name) { imageViewer = ref } else { viewer = ref }
     }
 
     /// Ein Link in einer Antwort wurde angetippt: Eine Datei aus dem Home öffnet die Vorschau, eine andere Datei wird
@@ -432,7 +442,7 @@ struct JarvisView: View {
         guard JarvisFiles.allowed(path) else { error = JarvisFiles.refused; return .handled }
         UsageRecorder.shared.record("jarvis", "dokument geöffnet", kind: "link")
         Task {
-            do { viewer = try await FileStore.shared.info(path) }
+            do { show(try await FileStore.shared.info(path)) }
             catch { self.error = error.localizedDescription }
         }
         return .handled

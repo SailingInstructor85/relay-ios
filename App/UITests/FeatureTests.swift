@@ -836,7 +836,8 @@ final class JarvisTests: RelayTestCase {
         XCTAssertTrue(hasSelectableText("Hier ist der Bericht", 20) || has("Hier ist der Bericht", 2), "Antwort mit dem Dokument fehlt")
         XCTAssertTrue(id("jarvisFile").waitForExistence(timeout: 15), "keine Marke für das Dokument unter der Antwort")
         XCTAssertTrue(has("Datei bericht.pdf", 5), "Marke für bericht.pdf fehlt")
-        XCTAssertTrue(has("Datei diagramm.png", 5), "Marke für diagramm.png fehlt")
+        // das Bild steht seit 0.4.25 als Vorschaubild da, nicht mehr als Marke (test35)
+        XCTAssertTrue(has("Bild diagramm.png", 8), "Vorschaubild für diagramm.png fehlt")
         XCTAssertTrue(mockReceived("file_info", where: { (($0["path"] as? String) ?? "").hasSuffix("bericht.pdf") }), "file_info für das Dokument fehlt")
         settle(1.5)
         shot("jarvis-dokument-marken")
@@ -862,5 +863,43 @@ final class JarvisTests: RelayTestCase {
         } else {
             notes.append("Jarvis: Link „Bericht“ nicht als Element im Baum")
         }
+    }
+
+    /// Bilder und Diagramme stehen direkt im Jarvis-Chat (Martin, 20.12.2026): Nennt die Antwort ein Bild vom PC,
+    /// erscheint es als Vorschaubild unter der Antwort, ein Tipp öffnet es im Vollbild. Eine SVG-Datei wird ebenso
+    /// gezeigt. Das Mock-Gateway antwortet so auf eine Frage mit „Diagramm“.
+    func test35_JarvisShowsImagesInline() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        typeInto("jarvisInput", "Zeig mir das Diagramm")
+        tapID("jarvisSend")
+        XCTAssertTrue(hasSelectableText("Hier ist die Auswertung", 20) || has("Hier ist die Auswertung", 2), "Antwort mit dem Bild fehlt")
+        XCTAssertTrue(id("jarvisImage").waitForExistence(timeout: 15), "kein Vorschaubild unter der Antwort")
+        XCTAssertTrue(has("Bild diagramm.png", 8), "Vorschaubild für diagramm.png fehlt")
+        XCTAssertTrue(has("Bild kurve.svg", 8), "Vorschaubild für kurve.svg fehlt")
+        XCTAssertFalse(has("Datei diagramm.png", 1), "das Bild steht zusätzlich als Marke da")
+        // das PNG kommt verkleinert vom PC, die SVG-Datei ganz
+        XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("diagramm.png") && $0["thumb"] != nil }),
+                      "file_get mit thumb für das Vorschaubild fehlt")
+        XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("kurve.svg") }), "file_get für die SVG-Datei fehlt")
+        settle(2)
+        shot("jarvis-bild-im-chat")
+        // Antippen öffnet das Bild im Vollbild, dafür lädt die App das Original
+        tap("Bild diagramm.png", 5)
+        XCTAssertTrue(has("Schließen", 8), "Vollbild des Bilds nicht geöffnet")
+        XCTAssertTrue(mockReceived("file_get", where: { (($0["path"] as? String) ?? "").hasSuffix("diagramm.png") && $0["thumb"] == nil }),
+                      "file_get für das Original fehlt")
+        settle(2)
+        shot("jarvis-bild-vollbild")
+        tap("Schließen")
+        settle(1)
+        // die SVG-Datei öffnet sich ebenso, mit dem Knopf für den Quelltext
+        tap("Bild kurve.svg", 5)
+        XCTAssertTrue(has("Schließen", 8), "Vollbild der SVG-Datei nicht geöffnet")
+        XCTAssertTrue(has("Quelltext zeigen", 8), "Knopf für den Quelltext der SVG-Datei fehlt")
+        settle(2)
+        shot("jarvis-svg-vollbild")
+        tap("Schließen", soft: true)
     }
 }

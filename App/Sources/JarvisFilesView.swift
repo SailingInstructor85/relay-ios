@@ -19,8 +19,13 @@ struct JarvisFileRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(refs) { r in
-                FileChip(ref: r, onOpen: onOpen, onError: onError)
-                    .accessibilityIdentifier("jarvisFile")
+                if r.isImage || JarvisImages.isSvg(r.name) {
+                    // ein Bild steht gleich als Vorschaubild da (Martin, 20.12.2026), alles andere als Marke
+                    JarvisImagePreview(ref: r, onOpen: onOpen, onError: onError, onShown: onShown)
+                } else {
+                    FileChip(ref: r, onOpen: onOpen, onError: onError)
+                        .accessibilityIdentifier("jarvisFile")
+                }
             }
         }
         .task(id: key) { await load() }
@@ -45,6 +50,89 @@ struct JarvisFileRow: View {
     private func known() -> [RemoteRef] {
         var seen = Set<String>()
         return paths.compactMap { JarvisFileRefs.known($0) }.filter { seen.insert($0.path).inserted }
+    }
+}
+
+/// Ein Bild aus einer Jarvis-Antwort als Vorschaubild in der Breite des Chats (`JarvisImages`). Antippen öffnet es im
+/// Vollbild mit Zoom, langes Drücken bietet Teilen, Sichern und Pfad kopieren. Rasterbilder kommen verkleinert vom PC
+/// (`file_get` mit `thumb`), eine SVG-Datei wird auf dem iPhone gezeichnet. Lässt sich das Bild nicht laden (zu groß,
+/// kein lesbares Bild), steht stattdessen die gewohnte Marke da.
+@MainActor
+struct JarvisImagePreview: View {
+    let ref: RemoteRef
+    var onOpen: (RemoteRef) -> Void
+    var onError: (String) -> Void = { _ in }
+    /// Das Bild ist da und die Zeile gewachsen: Der Verlauf kann ihr ans Ende folgen.
+    var onShown: () -> Void = {}
+    @State private var image: UIImage?
+    @State private var svgPage: URL?
+    @State private var aspect = JarvisImages.fallbackAspect
+    @State private var failed = false
+
+    var body: some View {
+        if failed {
+            FileChip(ref: ref, onOpen: onOpen, onError: onError)
+                .accessibilityIdentifier("jarvisFile")
+        } else {
+            Button { onOpen(ref) } label: { picture.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button { FileActions.share(ref, onError: onError) } label: { Label("Teilen", systemImage: "square.and.arrow.up") }
+                    Button { FileActions.save(ref, onError: onError) } label: { Label("Sichern", systemImage: "square.and.arrow.down") }
+                    Button { UIPasteboard.general.string = ref.path } label: { Label("Pfad kopieren", systemImage: "doc.on.doc") }
+                }
+                .task(id: "\(ref.path)\n\(ref.size)\n\(ref.mtime)") { await load() }
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel("Bild \(ref.name)")
+                .accessibilityIdentifier("jarvisImage")
+        }
+    }
+
+    @ViewBuilder private var picture: some View {
+        if let image {
+            Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: 520)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(.separator), lineWidth: 0.5))
+        } else if let svgPage {
+            // die Web-Ansicht nimmt keine Berührung an: Der Tipp gilt dem Knopf darum
+            SvgWebView(page: svgPage, zoom: false)
+                .allowsHitTesting(false)
+                .aspectRatio(aspect, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(.separator), lineWidth: 0.5))
+        } else {
+            VStack(spacing: 8) {
+                ProgressView()
+                Text(ref.name).font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            .padding()
+            .frame(maxWidth: .infinity, minHeight: 160)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func load() async {
+        if JarvisImages.isSvg(ref.name) {
+            if let (page, ratio) = await JarvisSvg.page(for: ref, zoom: false, limit: JarvisImages.maxSvgBytes) {
+                aspect = ratio
+                svgPage = page
+            } else {
+                failed = true
+            }
+        } else if let img = await FileStore.shared.thumb(ref, px: JarvisImages.previewPx) {
+            image = img
+        } else if ref.size > 0, ref.size <= JarvisImages.maxInlineBytes, let url = try? await FileStore.shared.local(ref),
+                  let img = await Task.detached(operation: { UIImage(contentsOfFile: url.path) }).value {
+            // der PC hat kein verkleinertes Bild geliefert: das Original, wenn es klein genug ist
+            image = img
+        } else {
+            failed = true
+        }
+        onShown()
     }
 }
 

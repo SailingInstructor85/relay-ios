@@ -696,7 +696,8 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
 
     /// Markdown and code out, so the voice doesn't read asterisks and backticks.
     static func speakable(_ s: String) -> String {
-        var t = s
+        // ein Bild vom PC heißt „Bild: Dateiname“, nicht der Text des Links und nicht der Pfad
+        var t = JarvisImages.spoken(s)
         t = t.replacingOccurrences(of: #"```[\s\S]*?```"#, with: " ", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]+\)"#, with: "$1", options: .regularExpression)
         t = t.replacingOccurrences(of: #"https?://\S+"#, with: "Link", options: .regularExpression)

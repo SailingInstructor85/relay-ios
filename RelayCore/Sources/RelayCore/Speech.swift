@@ -346,11 +346,12 @@ public enum ReadAloud {
         return t
     }
 
-    /// Markdown made speakable: fenced code a short note, inline code its words, links their text, bare URLs "Link", file
+    /// Markdown made speakable: fenced code a short note, inline code its words, links their text, bare URLs "Link", an
+    /// image from the PC "Bild: name" (`JarvisImages.spoken`), file
     /// paths their last part (`/home/x/docs/nachtlog.md` -> "nachtlog.md"), tables their cells with commas, headings,
     /// list marks, quotes, rules and emphasis gone. "km/h" and "und/oder" are no paths and stay.
     public static func cleaned(_ markdown: String) -> String {
-        var t = stripCode(markdown)
+        var t = JarvisImages.spoken(stripCode(markdown))
         t = t.replacingOccurrences(of: #"`([^`\n]*)`"#, with: "$1", options: .regularExpression)
         t = t.replacingOccurrences(of: #"!\[([^\]\n]*)\]\([^)\n]*\)"#, with: "", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\[([^\]\n]*)\]\([^)\n]*\)"#, with: "$1", options: .regularExpression)

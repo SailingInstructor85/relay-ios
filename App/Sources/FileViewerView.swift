@@ -3,7 +3,8 @@ import PDFKit
 import QuickLook
 import RelayCore
 
-/// Full-screen view of a Desktop file: image with zoom, PDF, text and code, markdown, anything else through Quick Look.
+/// Full-screen view of a Desktop file: image with zoom (SVG drawn, its source on demand), PDF, text and code, markdown,
+/// anything else through Quick Look.
 struct FileViewerView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
@@ -58,12 +59,15 @@ struct FileViewerView: View {
                 Button("Noch einmal") { Task { await load() } }.buttonStyle(.bordered)
             }.padding()
         } else if let url {
+            // eine SVG-Datei als Bild mit Zoom (Quelltext über den Knopf oben), nicht mehr nur als Text
+            if JarvisImages.isSvg(ref.name) { SvgFileBody(url: url) } else {
             switch ref.mode {
             case .image: ZoomableImage(url: url)
             case .pdf: PDFKitView(url: url).ignoresSafeArea(edges: .bottom)
             case .text: TextFileBody(url: url)
             case .markdown: MarkdownFileBody(url: url, base: (ref.path as NSString).deletingLastPathComponent, onFile: { next = $0 })
             case .other: QuickLookView(url: url).ignoresSafeArea(edges: .bottom)
+            }
             }
         } else {
             VStack(spacing: 12) {

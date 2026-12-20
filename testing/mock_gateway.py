@@ -133,12 +133,20 @@ def main(argv):
 if __name__ == "__main__":
     sys.exit(main(sys.argv))
 '''
+KURVE_SVG = b'''<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="480pt" height="240pt" viewBox="0 0 480 240">
+  <rect width="480" height="240" fill="#f4f6fb"/>
+  <polyline points="20,200 120,150 220,170 320,80 460,40" fill="none" stroke="#2563eb" stroke-width="6"/>
+  <text x="20" y="30" font-size="20" fill="#111">Relay Testkurve</text>
+</svg>
+'''
 FILES = {
     f"{W}/README.md": (README, "text/markdown", "text"),
     f"{W}/src/main.py": (MAIN_PY, "text/x-python", "text"),
     f"{W}/notes.txt": (b"Notizen\nZeile 2\nZeile 3\n", "text/plain", "text"),
     f"{W}/docs/diagramm.png": (make_png(), "image/png", "image"),
     f"{W}/docs/bericht.pdf": (make_pdf(), "application/pdf", "pdf"),
+    f"{W}/docs/kurve.svg": (KURVE_SVG, "image/svg+xml", "image"),
 }
 
 
@@ -833,6 +841,10 @@ def rpc_ask(p, rid=None):
         reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist der Bericht: [Bericht](~/workspace/webapp/docs/bericht.pdf). "
                  f"Das Diagramm dazu liegt unter `{W}/docs/diagramm.png`. Nicht mehr da ist `{W}/docs/fehlt.pdf`, "
                  f"und `~/.ssh/config.txt` bleibt am PC.")
+    elif "diagramm" in q.lower():
+        # pictures shown right in the chat (JarvisImages): a PNG as a markdown link and an SVG as a path in code marks
+        reply = (f"Gern. Du hast gefragt: {q}\n\nHier ist die Auswertung: [Auswertung](~/workspace/webapp/docs/diagramm.png). "
+                 f"Die Kurve dazu: `{W}/docs/kurve.svg`.")
     if cid:
         mutate(lambda st: st["asked"].__setitem__(cid, reply))
     if p.get("status") and rid:  # the lead has the message (only when asked for: older apps read `delta` from every line)
