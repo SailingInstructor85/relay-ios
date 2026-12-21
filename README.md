@@ -206,6 +206,13 @@ iPhone 16 Pro (iOS 17 oder neuer).
   „Mikrofon wechselt gerade, bitte noch einmal tippen.“ Wechselt die Verbindung mitten in der Aufnahme, bleibt das
   Erkannte und die Aufnahme läuft mit dem neuen Mikrofon weiter. Im Nutzungsprotokoll steht das unter der Ansicht
   „audio“ („mikrofon gewechselt“, „mikrofon nicht bereit“).
+- **Echounterdrückung beim Diktat (seit 0.4.26):** Jede Aufnahme (Jarvis, Sitzungs-Chat, Vault-Chat, Rückfragen,
+  Sprachmodus) läuft mit der Sprachverarbeitung von iOS, die den Ton aus dem eigenen Lautsprecher aus dem Mikrofon
+  herausrechnet. Schalter: Einstellungen → „Sprache und Stimme“ → „Echounterdrückung“ (Standard an, gilt ab der
+  nächsten Aufnahme). Werden Diktate damit leiser oder schlechter erkannt, ausschalten. Lässt sich die
+  Sprachverarbeitung nicht einschalten, nimmt Relay ohne sie auf. Im Nutzungsprotokoll steht unter der Ansicht
+  „audio“ bei jeder Aufnahme „echo ein“ oder „echo aus“ mit Grund. Vorlesen und gesprochene Antworten bleiben
+  unverändert. Am iPhone noch nicht ausprobiert.
 - **Musik pausiert beim Sprechen:** Diktat, Jarvis, Sprachmodus und Vorlesen unterbrechen Spotify und andere Apps,
   statt sie nur leiser zu stellen. Beim Diktat im Chat läuft die Musik weiter, sobald die Aufnahme endet (auch wenn
   der Text noch im Feld steht), bei Jarvis und im Sprachmodus nach der vorgelesenen Antwort. Gibt iOS das Audio nicht

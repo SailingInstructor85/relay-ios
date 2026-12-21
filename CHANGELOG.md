@@ -2,6 +2,22 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.26 (2026-12-21)
+
+**Neu**
+- Echounterdrückung beim Diktat: Während einer Aufnahme rechnet das iPhone den Ton aus dem eigenen Lautsprecher aus dem Mikrofon heraus. So soll Vorgelesenes nicht mehr im Diktat landen. Das gilt für jedes Diktat (Jarvis, Sitzungs-Chat, Vault-Chat, Rückfragen, Sprachmodus).
+- Neuer Schalter „Echounterdrückung“ in den Einstellungen unter „Sprache und Stimme“, direkt unter der Erkennungssprache. Er ist eingeschaltet. Eine Änderung gilt ab der nächsten Aufnahme.
+- Das Nutzungsprotokoll (Ansicht „audio“) zeigt bei jeder Aufnahme „echo ein“, wenn die Echounterdrückung lief. Lässt sie sich nicht einschalten, nimmt Relay ohne sie auf und schreibt „echo aus“ mit dem Grund.
+
+**Geändert**
+- Vorlesen und gesprochene Antworten (Apple-Stimme und Supertonic) klingen wie bisher. Die Echounterdrückung wirkt nur, solange das Mikrofon aufnimmt.
+
+Hinweise:
+- Auf einem iPhone ist diese Version noch nicht ausprobiert, der Hörtest steht aus.
+- Werden Diktate mit dieser Version leiser oder schlechter erkannt: „Echounterdrückung“ ausschalten. Dann nimmt Relay genau wie in 0.4.25 auf.
+- Bitte beim ersten Test einmal ins Nutzungsprotokoll schauen, ob „echo ein“ dasteht.
+- Woher das Echo am 19.12. kam, ist nicht geklärt. Kam es von einem anderen Gerät, hilft die Echounterdrückung dagegen nicht.
+
 ## 0.4.25 (2026-12-20)
 
 **Neu**

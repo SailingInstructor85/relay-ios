@@ -1752,3 +1752,60 @@ Offen für Martin:
 - Am iPhone Jarvis um ein Diagramm als PNG und um eine kleine HTML-Seite bitten und beides ansehen.
 - Entscheiden, ob der Satz aus `docs/jarvis-dokumente.md` in den Prompt von Jarvis und Chief soll.
 - Sagen, ob das Bild an der Stelle des Links im Text stehen soll statt darunter. Das wäre ein eigener Eintrag.
+
+## Nachtbau 2026-12-21 11:16 (Version 0.4.26, Echounterdrückung beim Diktat, A-261221-2)
+
+Ein Eintrag von Martin (21.12.2026, Diktat): Die Echounterdrückung als kleinen Bau vorziehen. Anlass: Am 19.12.
+(H-981, iPhone, Erkennung auf dem Gerät) stand eine vorgelesene Antwort im Diktat. Ziel ist die Grundlage für einen
+späteren Gesprächsmodus mit Unterbrechen.
+
+Gebaut:
+- Einstellung „Echounterdrückung“ unter „Sprache und Stimme“, direkt unter „Erkennungssprache“ (Kennung
+  `echoCancel`, Schlüssel `echoCancel`, Standard an). Die Fußzeile erklärt sie und nennt das Ausschalten.
+- `AudioFocus.takeForRecording(_:mic:echo:)`: Eine Aufnahme mit Echounterdrückung stellt die Sitzung auf
+  `.playAndRecord` mit `mode: .voiceChat`, die Optionen bleiben. Ohne Echounterdrückung wie bisher `.default`.
+- `VoiceIO.tapAndStart(echo:)`: `setVoiceProcessingEnabled(true)` am Eingang vor dem Tap, innerhalb von `ObjCTry`.
+  Die Formate werden erst danach gelesen.
+- Rückfall in `startEngine`: Scheitert das Einrichten mit Echounterdrückung (Fehler beim Einschalten, Ausnahme am
+  Tap, unbrauchbares Format, Startfehler), stellt die App die Sitzung auf `.default` und versucht es mit einem
+  frischen Aufnahmegerät ohne Sprachverarbeitung. Gelingt das, bleibt die Echounterdrückung für diese Aufnahme aus,
+  und im Nutzungsprotokoll steht „echo aus“ mit „Grund: …“. Scheitert auch das, lag es nicht an ihr: Die Sitzung
+  geht zurück auf `.voiceChat`, und die vorhandenen Wiederholungen laufen.
+- Nutzungsprotokoll, Ansicht „audio“: „echo ein“ mit Format am Tap und Audioweg bei jedem Start mit
+  Sprachverarbeitung, auch nach einem Neustart mitten in der Aufnahme.
+- RelayCore: `EchoCancel` (Standardwert, Wahl der Sitzung, Rückfall, Protokolltexte, Grenze für Neustarts),
+  `MicInput.Failure.echo`. 8 neue Tests in `EchoCancelTests`, lokal 466 Tests grün (`swift test`).
+- UI-Test `FeatureTests.test14_VoiceSettings`: Der Schalter steht da und ist an. Fehlt er, ist das nur ein Hinweis.
+  Steht er da und ist aus, schlägt der Test fehl.
+
+Entscheidungen:
+- Gesprochene Antworten (`audioReady`, Apple-Stimme und Supertonic) nehmen die Sitzung über denselben Weg wie die
+  Aufnahme. Damit sie wie bisher klingen, stellen sie die Sitzung wieder auf `.default`, sobald keine Aufnahme mehr
+  läuft. Die Echounterdrückung wirkt also nur während der Aufnahme. Für den Gesprächsmodus mit Unterbrechen muss
+  die Wiedergabe später ebenfalls im Modus `.voiceChat` laufen, das ist hier bewusst nicht gebaut.
+- Läuft noch eine Aufnahme, fasst eine gesprochene Antwort die Sitzung nicht an (`EchoCancel.Session.keep`). Ein
+  Wechsel des Modus mitten in der Aufnahme würde sie unterbrechen.
+- Nach einem Wechsel der Tonverbindung vergleicht `restartMic` jetzt das Geräteformat vom Einrichten mit dem
+  aktuellen Geräteformat, nicht mehr das Format am Tap. Mit Sprachverarbeitung kann das Format am Tap vom Gerät
+  abweichen, die Aufnahme hätte sich sonst bei jeder Meldung neu eingerichtet. Ohne Sprachverarbeitung sind beide
+  Formate gleich, dort ändert sich nichts.
+- Schutz gegen eine Schleife: Richtet sich eine Aufnahme mit Echounterdrückung mehr als dreimal neu ein, läuft sie
+  ohne weiter („echo aus“, „Grund: aufnahme mehrfach neu eingerichtet“). Ob die Sprachverarbeitung selbst solche
+  Meldungen auslöst, weiß ich nicht. Der Schutz ist Vorsicht, kein Befund.
+- `takeForPlayback` (Vorlesen aus dem Nachrichtenmenü, Stimmprobe) und `PCMPlayer` sind nicht geändert.
+
+Risiken und nicht geprüft:
+- Der App-Code ist lokal nicht übersetzt (kein Xcode auf dem Bau-PC). Typfehler zeigt erst die CI.
+- Die Sprachverarbeitung ist mit echtem Mikrofon nicht ausprobiert. Offen ist: ob die Erkennung leiser oder
+  schlechter wird, ob das Format am Tap mit Sprachverarbeitung mehr als einen Kanal hat und die Erkennung damit
+  umgeht, ob die Aufnahme im Auto über Bluetooth sauber startet, ob der Wechsel des Modus zwischen Aufnahme und
+  Antwort hörbar ist (kurze Lücke, Lautstärke).
+- Die Ursache vom 19.12. ist nicht geklärt. Kam der Ton aus einem anderen Gerät, hilft die Echounterdrückung nicht.
+  Lief das Vorlesen über das Nachrichtenmenü in der App, sollte sie helfen, solange beides gleichzeitig läuft.
+- Der Modus `.voiceChat` kann die Lautstärke über die Anruf-Lautstärke regeln. Das gilt dann nur während der
+  Aufnahme.
+
+Offen für Martin:
+- Hörtest am iPhone: diktieren, während etwas vorgelesen wird, und im Nutzungsprotokoll (Ansicht „audio“) nach
+  „echo ein“ sehen.
+- Werden Diktate leiser oder schlechter: Einstellungen → „Sprache und Stimme“ → „Echounterdrückung“ aus.
