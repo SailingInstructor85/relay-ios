@@ -299,9 +299,13 @@ public struct JarvisTurn: Codable, Identifiable, Equatable, Sendable {
     public var topic: String?
     /// Kennung einer Rückmeldung (der `tag` ihres Hinweises), an der Dubletten auffallen.
     public var ref: String?
+    /// Die Wetterkarte, wenn die Antwort eine mitbrachte (`WeatherCard`); bleibt im Verlauf, damit sie sich später
+    /// wieder öffnen lässt. Ältere Verläufe ohne das Feld lesen sich weiter.
+    public var weather: WeatherCard?
     public init(id: UUID = UUID(), q: String, a: String, voice: Bool, ts: Double = Date().timeIntervalSince1970,
-                topic: String? = nil, ref: String? = nil) {
+                topic: String? = nil, ref: String? = nil, weather: WeatherCard? = nil) {
         self.id = id; self.q = q; self.a = a; self.voice = voice; self.ts = ts; self.topic = topic; self.ref = ref
+        self.weather = weather
     }
 }
 

@@ -844,6 +844,14 @@ def rpc_ask(p, rid=None):
             out({"type": "rpc_progress", "id": rid, "status": "taken", "handoff": "H-7", "name": "Chief"})
         mutate(lambda st: st["asked_again"].append(cid))
         return {"text": known, "sessions": [], "timing": {"total_ms": 5}}
+    if "wetter" in q.lower():
+        # the gateway's fast path (wetter.py): a short answer and the card, no lead, no stream (H-1121, as on the Echo)
+        return {"text": "Jetzt 5 Grad und bewölkt. Regen wahrscheinlich ab 18 Uhr. Heute zwischen minus 2 Grad und 7 Grad.",
+                "fast": "weather", "ok": True, "sessions": [], "timing": {"total_ms": 410},
+                "card": {"kind": "weather", "place": "Unterschleißheim", "now": {"temp": 5.4, "code": 3, "label": "bewölkt"},
+                         "min": -1.6, "max": 7.2,
+                         "hours": [{"h": h, "temp": 6.0 - (h - 15) * 0.6, "code": 61 if h in (18, 19) else 3,
+                                    "pop": 80 if h in (18, 19) else 10} for h in range(15, 23)]}}
     reply = f"Gern. Du hast gefragt: {q}\n\nIm Moment laufen vier Sitzungen: eine arbeitet, eine wartet auf dich. Soll ich etwas starten?"
     if "bericht" in q.lower():
         # a document handed over in the chat (JarvisFiles): a markdown link and a path in code marks that exist, one

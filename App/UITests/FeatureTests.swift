@@ -915,6 +915,34 @@ final class JarvisTests: RelayTestCase {
     /// Webseiten aus Jarvis-Antworten öffnen sich im Pop-up innerhalb von Relay (Martin, 20.12.2026): Eine HTML-Datei
     /// vom PC lädt in einem Blatt mit Web-Ansicht, samt dem Bild aus demselben Ordner. Das Mock-Gateway antwortet so
     /// auf eine Frage mit „Webseite“.
+    /// Wetterfrage im Jarvis-Feld (Martin, 21.12.2026, H-1121: „Warum machst du daraus kein Popup?“): Die Antwort bringt
+    /// die Wetterkarte mit. Sie öffnet sich als Pop-up mit Stunden bis zum Abend, und nach dem Schließen steht sie als
+    /// Karte unter der Antwort; ein Tipp darauf öffnet das Pop-up wieder.
+    func test37_JarvisWeatherPopup() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        typeInto("jarvisInput", "Wie ist das Wetter heute in Unterschleißheim?")
+        tapID("jarvisSend")
+        XCTAssertTrue(mockReceived("ask", where: { ($0["text"] as? String) == "Wie ist das Wetter heute in Unterschleißheim?" }), "ask fehlt")
+        XCTAssertTrue(id("jarvisWeatherPopup").waitForExistence(timeout: 15), "Wetter-Pop-up nicht geöffnet")
+        XCTAssertTrue(has("Unterschleißheim · heute -2° bis 7°", 5), "Ort mit Tiefst- und Höchstwert fehlt im Pop-up")
+        XCTAssertTrue(has("5° · bewölkt", 3), "Temperatur jetzt fehlt im Pop-up")
+        XCTAssertTrue(has("18 Uhr", 3), "Stundenleiste fehlt im Pop-up")
+        settle(1)
+        shot("jarvis-wetter-popup")
+        id("jarvisWeatherPopup").swipeDown(velocity: .fast)
+        settle(1.5)
+        if id("jarvisWeatherPopup").exists { tapID("jarvisWeatherPopup") }
+        settle(1)
+        XCTAssertFalse(id("jarvisWeatherPopup").exists, "Pop-up lässt sich nicht schließen")
+        XCTAssertTrue(id("jarvisWeatherCard").waitForExistence(timeout: 5), "Karte unter der Antwort fehlt")
+        XCTAssertTrue(hasSelectableText("Jetzt 5 Grad", 5) || has("Jetzt 5 Grad", 2), "Textantwort fehlt")
+        shot("jarvis-wetter-karte")
+        tapID("jarvisWeatherCard")
+        XCTAssertTrue(id("jarvisWeatherPopup").waitForExistence(timeout: 5), "Tipp auf die Karte öffnet das Pop-up nicht wieder")
+    }
+
     func test36_JarvisOpensWebPageInSheet() {
         launchConnected()
         mainMenu("Jarvis fragen")

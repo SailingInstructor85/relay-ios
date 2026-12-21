@@ -2,6 +2,17 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.27 (2026-12-21)
+
+**Neu**
+- Wetter-Pop-up im Jarvis-Feld, wie am Echo: Fragst du nach dem Wetter („Wie ist das Wetter heute in Unterschleißheim?“, „Brauche ich heute einen Schirm?“, „Wie warm ist es draußen?“), öffnet sich eine Tagesübersicht. Sie zeigt jetzt mit Symbol, Temperatur und Beschreibung, den Tiefst- und Höchstwert des Tages und eine Stundenleiste bis 22 Uhr mit Symbolen, Temperaturen und Regenwahrscheinlichkeit. Nachts zeigt sie den Mond statt der Sonne.
+- Die kurze Antwort steht wie bisher im Verlauf und wird bei einer gesprochenen Frage vorgelesen. Darunter bleibt die Karte stehen. Ein Tipp darauf öffnet das Pop-up wieder.
+- Die Daten kommen vom PC (Open-Meteo, Unterschleißheim), aus derselben Quelle wie am Echo. Die Frage geht nicht mehr an den Chief, die Antwort kommt nach etwa einer Sekunde.
+
+Hinweise:
+- Die Karte gibt es nur für heute und für Unterschleißheim. Fragen nach morgen, dem Wochenende, der Nacht oder einem anderen Ort beantwortet weiter der Chief, ohne Karte.
+- Auf einem iPhone ist diese Version noch nicht ausprobiert.
+
 ## 0.4.26 (2026-12-21)
 
 **Neu**

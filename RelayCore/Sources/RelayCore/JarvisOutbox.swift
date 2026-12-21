@@ -112,10 +112,11 @@ public enum JarvisOutbox {
     public static func ref(_ id: String) -> String { "ask:" + id }
 
     /// Der Zug für den Verlauf, sobald die Antwort da ist.
-    public static func turn(_ i: OutItem, answer: String, now: Double) -> JarvisTurn {
+    /// `weather`: die Wetterkarte, wenn die Antwort eine mitbrachte (`WeatherCard`).
+    public static func turn(_ i: OutItem, answer: String, now: Double, weather: WeatherCard? = nil) -> JarvisTurn {
         let a = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         return JarvisTurn(id: UUID(uuidString: i.id) ?? UUID(), q: shownText(i), a: a.isEmpty ? "Jarvis hat nichts geantwortet." : a,
-                          voice: i.voice, ts: now, ref: ref(i.id))
+                          voice: i.voice, ts: now, ref: ref(i.id), weather: weather)
     }
 
     /// Wird ein Zug vorgelesen, der nachträglich in den Verlauf kommt? Rückmeldungen des Chiefs (mit Thema) wie

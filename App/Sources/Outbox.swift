@@ -359,7 +359,8 @@ final class Outbox: ObservableObject {
             jarvisTried[id] = nil
             // inzwischen gelöscht (gibt es für eine laufende Nachricht nicht) oder schon beantwortet: nichts doppelt
             guard items.contains(where: { $0.id == id }) else { return }
-            let turn = JarvisOutbox.turn(item, answer: r.str("text"), now: Date().timeIntervalSince1970)
+            let turn = JarvisOutbox.turn(item, answer: r.str("text"), now: Date().timeIntervalSince1970,
+                                         weather: WeatherCard.from(answer: r))
             let fresh = JarvisInbox.shared.receive(turn)
             update { $0.filter { $0.id != id } }
             UsageRecorder.shared.record("jarvis", "postausgang beantwortet", kind: item.voice ? "diktat" : "text", length: turn.a.count)

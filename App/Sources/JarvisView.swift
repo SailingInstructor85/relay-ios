@@ -44,9 +44,11 @@ struct JarvisView: View {
     struct Turn: Identifiable {
         var id = UUID(); let q: String; var a: String; var done: Bool; let voice: Bool; var ts = Date().timeIntervalSince1970
         var topic: String? = nil; var ref: String? = nil; var status = ""
+        /// Die Wetterkarte zur Antwort (Schnellweg des Gateways), unter der Antwort und als Pop-up (`WeatherCardView`).
+        var weather: WeatherCard? = nil
 
-        static func from(_ t: JarvisTurn) -> Turn { Turn(id: t.id, q: t.q, a: t.a, done: true, voice: t.voice, ts: t.ts, topic: t.topic, ref: t.ref) }
-        var stored: JarvisTurn { JarvisTurn(id: id, q: q, a: a, voice: voice, ts: ts, topic: topic, ref: ref) }
+        static func from(_ t: JarvisTurn) -> Turn { Turn(id: t.id, q: t.q, a: t.a, done: true, voice: t.voice, ts: t.ts, topic: t.topic, ref: t.ref, weather: t.weather) }
+        var stored: JarvisTurn { JarvisTurn(id: id, q: q, a: a, voice: voice, ts: ts, topic: topic, ref: ref, weather: weather) }
     }
     @State private var turns: [Turn] = []
     @State private var input = ""
@@ -96,6 +98,9 @@ struct JarvisView: View {
     @State private var imageViewer: RemoteRef?
     /// Eine Webseite aus einer Antwort (https oder HTML-Datei vom PC) im Pop-up (`JarvisWebSheet`).
     @State private var web: JarvisWebTarget?
+    /// Die Wetterkarte im Pop-up: öffnet sich von selbst, sobald eine Antwort eine mitbringt (wie am Echo), und wieder
+    /// per Tipp auf die Karte im Verlauf.
+    @State private var weatherPopup: WeatherPopup?
 
     private static let endID = "jarvisEnd"
     private static let scrollSpace = "jarvisScroll"
@@ -143,6 +148,11 @@ struct JarvisView: View {
                                         }
                                     }
                                 } else { MarkdownText(text: t.a, marking: true).font(RelayFont.reply).lineSpacing(3) }
+                                if let w = t.weather {
+                                    Button { weatherPopup = WeatherPopup(card: w, ts: t.ts) } label: {
+                                        WeatherCardView(card: w, compact: true, at: t.ts)
+                                    }.buttonStyle(.plain).accessibilityIdentifier("jarvisWeatherCard")
+                                }
                                 // Dokumente, die die fertige Antwort nennt: je Datei eine Marke, Antippen öffnet die Vorschau
                                 fileRow(t, recent: i >= turns.count - JarvisFiles.lookupTurns, shown: { follow(proxy) })
                             }.padding(.horizontal).id(t.id)
@@ -309,6 +319,13 @@ struct JarvisView: View {
             FileViewerView(start: r, base: (r.path as NSString).deletingLastPathComponent).environmentObject(model)
         }
         .sheet(item: $web) { t in JarvisWebSheet(target: t) }
+        .sheet(item: $weatherPopup) { p in
+            WeatherCardView(card: p.card, compact: false, at: p.ts)
+                .padding().presentationDetents([.medium]).presentationDragIndicator(.visible)
+                .onTapGesture { weatherPopup = nil }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("jarvisWeatherPopup")
+        }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addFiles(urls) }
         }
@@ -923,6 +940,11 @@ struct JarvisView: View {
                 }
             })
             let final = r.str("text", turns.first(where: { $0.id == tid })?.a ?? "")
+            // eine Wetterfrage: die Karte unter der Antwort und gleich als Pop-up (H-1121, wie am Echo)
+            if let w = WeatherCard.from(answer: r) {
+                edit(tid) { $0.weather = w }
+                weatherPopup = WeatherPopup(card: w, ts: Date().timeIntervalSince1970)
+            }
             if speak {
                 await Task.yield()
                 if streamed.value { voice.flush() } else { voice.speakUnlessStopped(final) }
