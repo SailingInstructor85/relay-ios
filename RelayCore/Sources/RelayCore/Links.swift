@@ -95,6 +95,8 @@ public enum Links {
 public enum LinkTargets {
     private static let scheme = Rx.make("^[a-zA-Z][a-zA-Z0-9+.-]*:")
     private static let nameLine = Rx.make("^[^:/]+:\\d+(?::\\d+)?(?:-\\d+)?$")
+    /// Schemata aus Antworten, die iOS öffnen darf (zusätzlich zu http und https).
+    static let openSchemes: Set<String> = ["mailto", "tel"]
     private static let lineSchemes: Set<String> = ["tel", "sms", "smsto", "mailto", "geo", "fax"]
     private static let anchorLine = Rx.make("#L(\\d+)(?:C\\d+)?(?:-L?\\d+(?:C\\d+)?)?$")
     private static let colonLine = Rx.make(":(\\d+)(?::\\d+)?(?:-\\d+)?$")
@@ -116,7 +118,11 @@ public enum LinkTargets {
         }
         if !Rx.matches(scheme, t).isEmpty {
             let sch = String(t.prefix(while: { $0 != ":" })).lowercased()
-            if !(Rx.fullMatch(nameLine, t) && !lineSchemes.contains(sch)) { return .other(t) }
+            if !(Rx.fullMatch(nameLine, t) && !lineSchemes.contains(sch)) {
+                // Nur Schemata auf der Positivliste gehen an iOS. Alles andere (facetime:, Deep-Links fremder Apps,
+                // javascript: …) wird nicht geöffnet (Sicherheitsprüfung 21.12.2026).
+                return openSchemes.contains(sch) ? .other(t) : LinkTarget.none
+            }
         }
         return file(decode(t), base)
     }

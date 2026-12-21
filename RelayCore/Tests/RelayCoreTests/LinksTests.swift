@@ -24,6 +24,11 @@ final class LinksTests: XCTestCase {
         XCTAssertEqual(LinkTargets.resolve("../o/z.txt", base: "/home/m/proj"), .file("/home/m/o/z.txt", line: nil))
         XCTAssertEqual(LinkTargets.resolve("file:///tmp/a%20b.txt"), .file("/tmp/a b.txt", line: nil))
         XCTAssertEqual(LinkTargets.resolve("mailto:a@b.de"), .other("mailto:a@b.de"))
+        XCTAssertEqual(LinkTargets.resolve("tel:+49123"), .other("tel:+49123"))
+        // andere Schemata öffnet die App nicht (Sicherheitsprüfung 21.12.2026)
+        for bad in ["facetime:a@b.de", "sms:123", "javascript:alert(1)", "shortcuts://run-shortcut?name=x", "otpauth://totp/x", "itms-services://?action=download-manifest&url=x"] {
+            XCTAssertEqual(LinkTargets.resolve(bad), .none, bad)
+        }
         XCTAssertEqual(LinkTargets.resolve("#abschnitt"), .none)
         XCTAssertEqual(LinkTargets.resolve("<https://x.org>"), .web("https://x.org"))
     }
