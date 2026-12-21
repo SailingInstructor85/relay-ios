@@ -1809,3 +1809,12 @@ Offen für Martin:
 - Hörtest am iPhone: diktieren, während etwas vorgelesen wird, und im Nutzungsprotokoll (Ansicht „audio“) nach
   „echo ein“ sehen.
 - Werden Diktate leiser oder schlechter: Einstellungen → „Sprache und Stimme“ → „Echounterdrückung“ aus.
+
+CI, Runde 1 (Lauf 50779341214, 21.12.2026):
+- Rot ohne gescheiterten Test. Die Teile „liste“ und „jarvis“ bekamen keinen macOS-Rechner von GitHub und wurden
+  nach 20 und 15 Minuten Wartezeit abgebrochen. Meldung von GitHub: „The job was not acquired by Runner of type
+  hosted even after multiple attempts“, dazu der Hinweis auf Engpässe bei macOS arm64.
+- Grün waren `core-tests`, `ipa` (der App-Code übersetzt also) und die Teile „info“, „chat“, „design“, „eingabe“.
+  Der neue Test des Schalters „Echounterdrückung“ liegt in `InfoTests` und lief im Teil „info“ mit.
+- Am Code ist deshalb nichts geändert. Die Runde 2 der CI läuft mit demselben Stand, nur dieser Absatz ist neu.
+- Die Teile „liste“ und „jarvis“ sind für diesen Stand noch nicht gelaufen.
