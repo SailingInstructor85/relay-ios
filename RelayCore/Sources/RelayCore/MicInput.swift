@@ -36,13 +36,15 @@ public enum MicInput {
         case exception(String)
         /// Die Aufnahme ließ sich nicht starten (Fehler von iOS).
         case start(String)
+        /// Die Sprachverarbeitung (Echounterdrückung) ließ sich nicht einschalten.
+        case echo(String)
     }
 
     /// Text für den Nutzer.
     public static func message(_ f: Failure) -> String {
         switch f {
         case .format, .exception: return changing
-        case .start: return notReady
+        case .start, .echo: return notReady
         }
     }
 
@@ -52,13 +54,16 @@ public enum MicInput {
         case .format(let fmt): return "format unbrauchbar: " + fmt.label
         case .exception(let why): return "ausnahme: " + why
         case .start(let why): return "start: " + why
+        case .echo(let why): return "sprachverarbeitung: " + why
         }
     }
 
     /// Nach einer Meldung von iOS (Tonverbindung oder Konfiguration geändert) mitten in der Aufnahme: Muss sie neu
     /// eingerichtet werden? Ja, wenn sie steht (iOS hält sie bei einem Wechsel selbst an), wenn das Gerät kein
     /// brauchbares Format meldet oder wenn es ein anderes Format hat als das, mit dem aufgenommen wird.
-    /// `tap`: Format der laufenden Aufnahme, `hardware`: was das Gerät jetzt liefert.
+    /// `tap`: was das Gerät beim Einrichten der laufenden Aufnahme geliefert hat, `hardware`: was es jetzt liefert.
+    /// Verglichen wird Gerät mit Gerät: Mit Echounterdrückung kann das Format am Tap ein anderes sein als das des
+    /// Geräts, ein Vergleich damit würde die Aufnahme bei jeder Meldung neu einrichten.
     public static func needsRestart(running: Bool, tap: Format?, hardware: Format?) -> Bool {
         guard running, let tap, let hardware, usable(hardware) else { return true }
         return tap != hardware

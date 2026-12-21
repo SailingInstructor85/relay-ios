@@ -115,6 +115,7 @@ struct SpeechSettingsSection: View {
     @AppStorage(SpeechPrefs.voiceDeKey) private var voiceDe = ""
     @AppStorage(SpeechPrefs.voiceEnKey) private var voiceEn = ""
     @AppStorage(SpeechPrefs.readFinishedKey) private var readFinished = false
+    @AppStorage(EchoCancel.key) private var echoCancel = true
     @StateObject private var tester = VoiceTester()
     @ObservedObject private var store = SupertonicStore.shared
 
@@ -125,6 +126,8 @@ struct SpeechSettingsSection: View {
                 Text("Deutsch").tag("de")
                 Text("English").tag("en")
             }
+            Toggle("Echounterdrückung", isOn: $echoCancel)
+                .accessibilityIdentifier("echoCancel")
             Picker("Sprache der Ausgabe", selection: $lang) {
                 Text("Automatisch (je Satz)").tag("auto")
                 Text("Deutsch").tag("de")
@@ -141,7 +144,7 @@ struct SpeechSettingsSection: View {
         } header: {
             Text("Sprache und Stimme")
         } footer: {
-            Text("Vorgelesen wird nur mit Kopfhörern oder im Gesprächsmodus, und nur bei geöffneter App. Es werden nur auf dem iPhone installierte Stimmen genutzt, damit nichts an einen Netzwerkdienst geht. \(VoiceModel.title) ist Jarvis' deutsche Stimme: Das Modell wird einmal geladen, gesprochen wird danach auf dem iPhone. Englisch und alles Übrige spricht die Apple-Stimme. Mehr Apple-Stimmen: Einstellungen > Bedienungshilfen > Gesprochene Inhalte > Stimmen.")
+            Text("Echounterdrückung: Beim Diktat rechnet das iPhone den Ton aus dem eigenen Lautsprecher aus dem Mikrofon heraus, damit Vorgelesenes nicht im Diktat landet. Werden Diktate damit leiser oder schlechter erkannt, ausschalten. Gilt ab der nächsten Aufnahme. Vorgelesen wird nur mit Kopfhörern oder im Gesprächsmodus, und nur bei geöffneter App. Es werden nur auf dem iPhone installierte Stimmen genutzt, damit nichts an einen Netzwerkdienst geht. \(VoiceModel.title) ist Jarvis' deutsche Stimme: Das Modell wird einmal geladen, gesprochen wird danach auf dem iPhone. Englisch und alles Übrige spricht die Apple-Stimme. Mehr Apple-Stimmen: Einstellungen > Bedienungshilfen > Gesprochene Inhalte > Stimmen.")
         }
     }
 

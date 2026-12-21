@@ -27,6 +27,14 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private var engine: AVAudioEngine?
     /// Format, mit dem die laufende Aufnahme eingerichtet ist.
     private var tapFormat: MicInput.Format?
+    /// Was das Gerät beim Einrichten geliefert hat. Damit wird nach einem Wechsel verglichen (`restartMic`): Mit
+    /// Echounterdrückung kann das Format am Tap ein anderes sein als das des Geräts.
+    private var tapHardware: MicInput.Format?
+    /// Die laufende Aufnahme soll mit Echounterdrückung laufen (Einstellung beim Start der Aufnahme). Scheitert sie,
+    /// bleibt sie für den Rest dieser Aufnahme aus.
+    private var echo = false
+    /// Neustarts der laufenden Aufnahme mit Echounterdrückung (`EchoCancel.givesUp`).
+    private var echoRestarts = 0
     /// Meldungen von iOS während der Aufnahme: Tonverbindung oder Konfiguration geändert (`observeMic`).
     nonisolated(unsafe) private var micObservers: [NSObjectProtocol] = []
     /// Läuft, solange nach einer solchen Meldung geprüft und neu eingerichtet wird.
@@ -133,7 +141,9 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)), recognizer.isAvailable else {
             throw RelayErrorText("Spracherkennung für \(locale) ist gerade nicht verfügbar.")
         }
-        try AudioFocus.takeForRecording(holder)
+        echo = SpeechPrefs.echoCancel
+        echoRestarts = 0
+        try AudioFocus.takeForRecording(holder, mic: true, echo: echo)
 
         self.recognizer = recognizer
         committed = ""
@@ -151,12 +161,13 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
                                         error: MicInput.logLine(failure))
             guard let delay = MicInput.retryDelay(afterFailed: attempt) else {
                 abortSegment()
+                AudioFocus.recordingEnded(holder)
                 throw RelayErrorText(MicInput.message(failure))
             }
             attempt += 1
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             // inzwischen abgebrochen (Ansicht geschlossen, Gespräch beendet): nicht mehr aufnehmen
-            if Task.isCancelled { abortSegment(); return "" }
+            if Task.isCancelled { abortSegment(); AudioFocus.recordingEnded(holder); return "" }
             // eine frische Erkennung für den nächsten Versuch: Die erste hat in der Pause keinen Ton bekommen
             abortSegment()
             startSegment()
@@ -276,6 +287,7 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             micObservers.forEach { NotificationCenter.default.removeObserver($0) }
             micObservers = []
             stopEngine()
+            AudioFocus.recordingEnded(holder)
         }
         let text = Self.join(committed, bestSegmentText())
         abortSegment()
@@ -288,13 +300,38 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     // MARK: Mikrofon
 
     /// Richtet die Aufnahme mit einem frischen Aufnahmegerät ein und startet sie. nil = läuft, sonst der Grund.
+    /// Mit Echounterdrückung (`echo`) zuerst mit der Sprachverarbeitung von iOS. Scheitert das, ein zweiter Versuch
+    /// ohne sie; gelingt der, läuft diese Aufnahme ohne Echounterdrückung weiter, und das Nutzungsprotokoll nennt den
+    /// Grund („echo aus“). Scheitert auch der, lag es nicht an der Echounterdrückung (die Tonverbindung wechselt
+    /// gerade): Der Aufrufer versucht es später noch einmal mit ihr.
     private func startEngine() -> MicInput.Failure? {
         stopEngine()
-        let fresh = AVAudioEngine()
-        switch Self.tapAndStart(fresh, into: sink) {
-        case .success(let format):
+        var fresh = AVAudioEngine()
+        var result = Self.tapAndStart(fresh, into: sink, echo: echo)
+        if case .failure(let failure) = result, EchoCancel.retriesPlain(echo: echo) {
+            // erst die Sitzung umstellen, dann einrichten: Ein Wechsel danach hielte die Aufnahme an
+            try? AudioFocus.takeForRecording(holder, mic: true, echo: false)
+            let plainEngine = AVAudioEngine()
+            let plain = Self.tapAndStart(plainEngine, into: sink, echo: false)
+            if case .success = plain {
+                echo = false
+                fresh = plainEngine
+                result = plain
+                UsageRecorder.shared.record("audio", EchoCancel.offAction, kind: "aufnahme", detail: AudioFocus.route(),
+                                            error: EchoCancel.offReason(failure))
+            } else {
+                try? AudioFocus.takeForRecording(holder, mic: true, echo: true)
+            }
+        }
+        switch result {
+        case .success(let format, let hardware):
             engine = fresh
             tapFormat = format
+            tapHardware = hardware
+            if echo {
+                UsageRecorder.shared.record("audio", EchoCancel.onAction, kind: "aufnahme",
+                                            detail: EchoCancel.onDetail(format: format, route: AudioFocus.route()))
+            }
             return nil
         case .failure(let failure):
             return failure
@@ -305,27 +342,40 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
         if let engine { Self.shutDown(engine) }
         engine = nil
         tapFormat = nil
+        tapHardware = nil
     }
 
     private enum MicStart {
-        case success(MicInput.Format)
+        /// Format am Tap und Format des Geräts beim Einrichten.
+        case success(MicInput.Format, MicInput.Format)
         case failure(MicInput.Failure)
     }
 
     /// Setzt den Tap und startet. Built outside the main actor: the audio tap runs on a realtime thread.
     /// Alles, was eine Objective-C-Ausnahme werfen kann (`inputNode`, `installTap`, `start`), läuft durch
     /// `ObjCTry`: Aus der Ausnahme wird ein Ergebnis, die App läuft weiter.
-    nonisolated private static func tapAndStart(_ engine: AVAudioEngine, into sink: RequestSink) -> MicStart {
+    /// `echo`: vor dem Tap die Sprachverarbeitung von iOS einschalten (Echounterdrückung). Das ändert das Format des
+    /// Eingangs, deshalb werden die Formate erst danach gelesen (sonst „Failed to create tap due to format mismatch“).
+    nonisolated private static func tapAndStart(_ engine: AVAudioEngine, into sink: RequestSink, echo: Bool) -> MicStart {
         var format = MicInput.Format(sampleRate: 0, channels: 0)
+        var atStart = MicInput.Format(sampleRate: 0, channels: 0)
         var usable = false
         var startError: String?
+        var echoError: String?
         do {
             try ObjCTry.run {
                 let node = engine.inputNode
+                if echo {
+                    do { try node.setVoiceProcessingEnabled(true) } catch {
+                        echoError = error.localizedDescription
+                        return
+                    }
+                }
                 let hardware = node.inputFormat(forBus: 0)
                 let out = node.outputFormat(forBus: 0)
                 format = MicInput.Format(sampleRate: out.sampleRate, channels: Int(out.channelCount))
                 let hw = MicInput.Format(sampleRate: hardware.sampleRate, channels: Int(hardware.channelCount))
+                atStart = hw
                 guard MicInput.usable(format), MicInput.usable(hw) else {
                     if MicInput.usable(format) { format = hw }
                     return
@@ -339,12 +389,20 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
             shutDown(engine)
             return .failure(.exception(error.localizedDescription))
         }
-        guard usable else { return .failure(.format(format)) }
+        if let echoError {
+            shutDown(engine)
+            return .failure(.echo(echoError))
+        }
+        guard usable else {
+            // mit eingeschalteter Sprachverarbeitung nicht liegen lassen
+            if echo { shutDown(engine) }
+            return .failure(.format(format))
+        }
         if let startError {
             shutDown(engine)
             return .failure(.start(startError))
         }
-        return .success(format)
+        return .success(format, atStart)
     }
 
     nonisolated private static func shutDown(_ engine: AVAudioEngine) {
@@ -395,9 +453,18 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     private func restartMic(_ why: String) async {
         guard listening, !fake else { return }
         let hardware = engine.flatMap { Self.hardwareFormat($0) }
-        guard MicInput.needsRestart(running: engine?.isRunning ?? false, tap: tapFormat, hardware: hardware) else { return }
+        guard MicInput.needsRestart(running: engine?.isRunning ?? false, tap: tapHardware, hardware: hardware) else { return }
         let before = tapFormat?.label ?? "?"
         stopEngine()
+        if echo {
+            echoRestarts += 1
+            if EchoCancel.givesUp(restarts: echoRestarts) {
+                echo = false
+                try? AudioFocus.takeForRecording(holder, mic: true, echo: false)
+                UsageRecorder.shared.record("audio", EchoCancel.offAction, kind: "aufnahme", detail: AudioFocus.route(),
+                                            error: EchoCancel.restartReason)
+            }
+        }
         // Eine Erkennung verträgt nur ein Tonformat: was sie bis hier hat, sichern und eine neue beginnen.
         committed = Self.join(committed, bestSegmentText())
         request?.endAudio()
@@ -532,6 +599,7 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Scheitert es im Vordergrund, wird wie bisher trotzdem gesprochen.
     private func audioReady() -> Bool {
         do {
+            // ohne `mic`: Die Antwort spielt wie bisher ohne Sprachverarbeitung (`EchoCancel.session`)
             try AudioFocus.takeForRecording(holder)
             return true
         } catch {
@@ -732,6 +800,8 @@ enum SpeechPrefs {
         return min(max(t, 0.5), 1.5)
     }
     static var readFinished: Bool { d.bool(forKey: readFinishedKey) }
+    /// Einstellung „Echounterdrückung“ (Diktat mit der Sprachverarbeitung von iOS), Standard an.
+    static var echoCancel: Bool { EchoCancel.enabled(stored: d.object(forKey: EchoCancel.key) as? Bool) }
 
     /// Installed offline voices of a language ("de" or "en"), best first. Novelty and Eloquence voices are left out.
     static func voices(_ lang: String) -> [AVSpeechSynthesisVoice] {
@@ -781,23 +851,39 @@ enum AudioFocus {
     private static var holders = AudioHolders()
     private static var retry: Task<Void, Never>?
     private static var observing = false
+    /// Wer gerade aufnimmt (`takeForRecording` mit `mic`, bis `recordingEnded`).
+    private static var recorders: Set<String> = []
 
     /// Microphone and speech (Jarvis, Chat-Diktat, Sprachmodus).
-    static func takeForRecording(_ who: String) throws {
+    /// `mic`: für eine Aufnahme (sonst für eine gesprochene Antwort). `echo`: Die Aufnahme läuft mit
+    /// Echounterdrückung, die Sitzung dann im Modus `.voiceChat`. Eine gesprochene Antwort stellt wieder `.default`
+    /// ein, außer eine Aufnahme läuft noch (`EchoCancel.session`).
+    static func takeForRecording(_ who: String, mic: Bool = false, echo: Bool = false) throws {
         if UITestMode.active { holders.take(who); return }
         cancelRetry()
         observe()
         let s = AVAudioSession.sharedInstance()
         do {
-            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            switch EchoCancel.session(mic: mic, echo: echo, recording: !recorders.subtracting([who]).isEmpty) {
+            case .voiceChat:
+                try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+            case .plain:
+                try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            case .keep:
+                break
+            }
             try s.setActive(true)
         } catch {
             UsageRecorder.shared.record("audio", "nicht übernommen", kind: "aufnahme", error: error.localizedDescription)
             if holders.isEmpty { deactivate(attempt: 0) }
             throw error
         }
+        if mic { recorders.insert(who) }
         if holders.take(who) { UsageRecorder.shared.record("audio", "übernommen", kind: "aufnahme", detail: route()) }
     }
+
+    /// Die Aufnahme von `who` ist zu Ende: Die nächste gesprochene Antwort stellt die Sitzung wieder auf `.default`.
+    static func recordingEnded(_ who: String) { recorders.remove(who) }
 
     /// Reading aloud only (Vorlesen, Stimmprobe). While a recording holds the session its category stays as it is.
     static func takeForPlayback(_ who: String) {
@@ -813,6 +899,7 @@ enum AudioFocus {
     }
 
     static func release(_ who: String) {
+        recorders.remove(who)
         guard holders.release(who), !UITestMode.active else { return }
         deactivate(attempt: 0)
     }

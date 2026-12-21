@@ -312,6 +312,13 @@ final class InfoTests: RelayTestCase {
         }
         shot("sprache-stimme")
         expect("Erkennungssprache", 2, soft: true)
+        // Echounterdrückung beim Diktat: Schalter direkt unter der Erkennungssprache, Standard an
+        let echo = app.switches["echoCancel"]
+        if echo.waitForExistence(timeout: 2) {
+            XCTAssertEqual(echo.value as? String, "1", "Echounterdrückung ist im Standard an")
+        } else {
+            notes.append("Erwartet, aber nicht da: Schalter Echounterdrückung")
+        }
         tap("Testen", 1, soft: true)
         settle(1); shot("sprache-testen")
     }
