@@ -55,6 +55,8 @@ final class PinValidator: NIOSSHClientServerAuthenticationDelegate, @unchecked S
 /// `run` connects, sends `hello`, delivers every incoming line (except rpc replies) to `onEvent` and returns or throws
 /// when the link ends. RPCs can be called from any task while it runs.
 public final class GatewayLink: @unchecked Sendable {
+    /// Längste Zeile, die vom Gateway angenommen wird.
+    static let maxLineBytes = 16 * 1024 * 1024
     public let config: ServerConfig
     private let identity: Identity
     private let pinnedHostKey: String?
@@ -109,6 +111,8 @@ public final class GatewayLink: @unchecked Sendable {
                             buf.removeSubrange(...nl)
                             self.handleLine(line)
                         }
+                        // Der Rest ohne Zeilenumbruch darf nicht ohne Ende wachsen (größte echte Zeilen: Dateistücke von 512 KB).
+                        if buf.count > Self.maxLineBytes { throw RelayError("Gateway sendet eine zu lange Zeile", stage: .serve) }
                     case .stderr(let bb):
                         if errText.count < 1000 { errText += String(buffer: bb) }
                     }
