@@ -1818,3 +1818,15 @@ CI, Runde 1 (Lauf 50779341214, 21.12.2026):
   Der neue Test des Schalters „Echounterdrückung“ liegt in `InfoTests` und lief im Teil „info“ mit.
 - Am Code ist deshalb nichts geändert. Die Runde 2 der CI läuft mit demselben Stand, nur dieser Absatz ist neu.
 - Die Teile „liste“ und „jarvis“ sind für diesen Stand noch nicht gelaufen.
+
+CI, Runde 2 (Lauf 50788719258, 21.12.2026):
+- Wieder rot ohne gescheiterten Test, dieselbe Ursache wie in Runde 1. Diesmal bekam der Teil „chat“ keinen
+  macOS-Rechner von GitHub und wurde abgebrochen, kein Schritt lief, es gibt kein Protokoll. Meldung von GitHub:
+  „The job was not acquired by Runner of type hosted even after multiple attempts“.
+- Grün waren `core-tests`, `ipa` und die Teile „info“, „jarvis“, „liste“, „design“, „eingabe“.
+- Beide Runden zusammen: Jeder Teil lief mindestens einmal grün. „liste“ und „jarvis“ in Runde 2, „chat“ in Runde 1
+  (Stand `d2ebe8b`). Zwischen den beiden Ständen liegt nur der Absatz zu Runde 1 in dieser Datei, kein Code.
+- Einen vollständig grünen Lauf auf einem einzigen Stand gibt es damit noch nicht. Am Code ist nichts geändert.
+- Der Fehlerauszug des Nachtbaus war in beiden Runden leer (0 Byte), weil abgebrochene Teile ohne Protokoll in
+  `gh run view --log-failed` nichts liefern. Die Ursache steht nur in den Anmerkungen des Teils (GitHub-API,
+  `check-runs/<id>/annotations`).
