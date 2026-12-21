@@ -119,6 +119,10 @@ final class AvatarTests: XCTestCase {
         XCTAssertEqual(Avatars.glyph(cwd: "/h/workspace/musik/drei", title: "Fix login", look: l), "🐛")
         XCTAssertEqual(Avatars.glyph(cwd: "/h/workspace/musik/drei", title: "x", look: l), "🎵")
         XCTAssertNil(Avatars.glyph(cwd: "/h/other", title: "x", look: l))
+        // Muster mit verschachtelten Wiederholungen, zu lange oder ungültige Muster nimmt die App nicht an
+        let evilCfg: JSON = ["avatar_topics": [["(a+)+$", "x"], ["(.*)*b", "x"], [.string(String(repeating: "a", count: 101)), "x"], ["[", "x"], ["(fix|bug)+", "🐛"]]]
+        let evil = Avatars.look(from: evilCfg)
+        XCTAssertEqual(evil.topics.map { $0.0 }, ["(fix|bug)+"])
         XCTAssertEqual(Avatars.color(cwd: "/h/workspace/musik/drei", look: l), 0x112233)
     }
 }

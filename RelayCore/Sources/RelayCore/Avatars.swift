@@ -57,10 +57,19 @@ public enum Avatars {
         return [project.map { "\(area)/\($0)" }, project, area].compactMap { $0 }
     }
 
+    private static let nestedQuantifier = try! NSRegularExpression(pattern: "[+*}][^()]*\\)[+*{]")
+
+    /// Ein Muster aus der Gateway-Konfiguration: höchstens 100 Zeichen und keine verschachtelten Wiederholungen wie
+    /// `(a+)+`, die beim Abgleich fast endlos rechnen können (Sicherheitsprüfung 21.12.2026).
+    static func safePattern(_ p: String) -> Bool {
+        guard p.count <= 100, (try? NSRegularExpression(pattern: p)) != nil else { return false }
+        return nestedQuantifier.firstMatch(in: p, range: NSRange(p.startIndex..., in: p)) == nil
+    }
+
     /// The configured picture (topic of the title or worktree, then area/project, project, area); nil = the initials.
     public static func glyph(cwd: String, title: String, look: Look) -> String? {
         if !look.topics.isEmpty {
-            let text = title + " " + worktree(cwd)
+            let text = String((title + " " + worktree(cwd)).prefix(300))
             for t in look.topics {
                 if let re = try? NSRegularExpression(pattern: t.pattern, options: [.caseInsensitive]),
                    re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { return t.glyph }
@@ -100,7 +109,8 @@ public enum Avatars {
             if let h = v.string?.trimmingCharacters(in: .whitespaces), h.count == 7, h.hasPrefix("#"), let n = UInt32(h.dropFirst(), radix: 16) { l.colors[k] = n }
         }
         for t in config["avatar_topics"].array {
-            if let p = t[0].string, let g = t[1].string?.trimmingCharacters(in: .whitespaces), !g.isEmpty, g.count <= 8 { l.topics.append((p, g)) }
+            if let p = t[0].string, safePattern(p), l.topics.count < 50,
+               let g = t[1].string?.trimmingCharacters(in: .whitespaces), !g.isEmpty, g.count <= 8 { l.topics.append((p, g)) }
         }
         return l
     }
