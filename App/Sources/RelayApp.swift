@@ -118,7 +118,9 @@ struct RootView: View {
             }
         }
         .tint(RelayColor.primary)
-        .sheet(isPresented: $approvals.showSheet) { ApprovalSheet() }
+        // wie die Blätter darunter: nicht bei gesperrter App (Face ID), erscheint nach dem Entsperren, falls noch offen
+        .sheet(isPresented: Binding(get: { approvals.showSheet && !model.locked && model.configured },
+                                    set: { if !$0 { approvals.showSheet = false } })) { ApprovalSheet() }
         // beim Öffnen der App: die älteste offene Rückfrage (Herunterwischen zählt wie „Später“)
         .sheet(isPresented: Binding(get: { model.showQuestionPrompt && !model.locked && model.configured },
                                     set: { if !$0 { model.questionPromptLater() } })) {
