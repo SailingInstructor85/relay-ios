@@ -162,7 +162,10 @@ final class AppModel: ObservableObject {
 
     /// A file opened in Relay from another app (document type): queued until the user picked a session.
     func receive(_ url: URL) {
-        if let cb = Tailnet.callback(url) { tailscaleReturned(cb); return }
+        if let cb = Tailnet.callback(url) {
+            if TailscaleLauncher.consumeLaunch() { tailscaleReturned(cb) }
+            return
+        }
         guard url.isFileURL else { return }
         if !incomingFiles.contains(url) { incomingFiles.append(url) }
     }

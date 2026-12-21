@@ -15,7 +15,21 @@ enum TailscaleLauncher {
 
     static func connect() {
         UsageRecorder.shared.record("liste", "tailscale verbinden", kind: "knopf")
-        if let u = Tailnet.shortcutURL(name: shortcutName) { UIApplication.shared.open(u) } else { openApp() }
+        if let u = Tailnet.shortcutURL(name: shortcutName) {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: launchedKey)
+            UIApplication.shared.open(u)
+        } else { openApp() }
+    }
+
+    /// Zeitpunkt, zu dem die App den Kurzbefehl selbst gestartet hat (hält auch, wenn iOS die App währenddessen beendet).
+    private static let launchedKey = "tailscaleShortcutLaunchedAt"
+
+    /// Kam der Rücksprung „relay://tailscale-…“ innerhalb von 5 Minuten nach dem eigenen Start des Kurzbefehls?
+    /// Sonst stammt er von einer anderen App oder Webseite und wird ignoriert. Der Merker gilt nur einmal.
+    static func consumeLaunch() -> Bool {
+        let t = UserDefaults.standard.double(forKey: launchedKey)
+        UserDefaults.standard.removeObject(forKey: launchedKey)
+        return t > 0 && Date().timeIntervalSince1970 - t < 300
     }
 
     static func openApp() {

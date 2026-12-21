@@ -59,5 +59,8 @@ final class TailnetTests: XCTestCase {
         XCTAssertNil(Tailnet.callback(URL(fileURLWithPath: "/tmp/a.pdf")))
         XCTAssertTrue(Tailnet.failureText(shortcut: "X", message: "").contains("„X“"))
         XCTAssertTrue(Tailnet.failureText(shortcut: "X", message: "weg").hasSuffix("(weg)"))
+        let long = Tailnet.failureText(shortcut: "X", message: String(repeating: "a\n", count: 500))
+        XCTAssertFalse(long.contains("\n"))
+        XCTAssertLessThan(long.count, 400)
     }
 }

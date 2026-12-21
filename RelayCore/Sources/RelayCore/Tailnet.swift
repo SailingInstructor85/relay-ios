@@ -81,7 +81,9 @@ public enum Tailnet {
 
     /// Text when the shortcut failed (not created yet, renamed, Tailscale too old).
     public static func failureText(shortcut: String, message: String) -> String {
-        let m = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Der Text kommt aus einer URL: auf eine Zeile und 200 Zeichen kürzen
+        let m = String(message.components(separatedBy: .newlines).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
         let base = "Der Kurzbefehl „\(shortcut)“ hat nicht geklappt. Gibt es ihn in der Kurzbefehle-App? Anleitung: Einstellungen → Tailscale."
         return m.isEmpty ? base : base + " (" + m + ")"
     }
