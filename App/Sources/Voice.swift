@@ -705,7 +705,8 @@ final class VoiceIO: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     /// Satzanfang, Grund und ob die App vorn war. Ohne Verbindung wartet der Eintrag in einer Datei.
     private func logFallback(_ text: String, _ why: String) {
         let front = UIApplication.shared.applicationState != .background
-        AppLog.shared.log("info", "supertonic", VoiceCompute.fallbackLine(sentence: text, reason: why, foreground: front), keep: true)
+        AppLog.shared.log("info", "supertonic", VoiceCompute.fallbackLine(sentence: text, reason: why, foreground: front,
+                                                                       start: UsageRecorder.shared.enabled ? 40 : 0), keep: true)
     }
 
     private func speakWithApple(_ text: String) async {

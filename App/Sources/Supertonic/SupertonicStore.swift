@@ -232,24 +232,8 @@ final class SupertonicStore: ObservableObject {
         try? dir.setResourceValues(values)
         try? fm.removeItem(at: dir.appendingPathComponent(Self.marker))
 
-        // Dateiliste, höchstens 20 Seiten
-        var files: [VoiceModel.File] = []
-        var next: URL? = VoiceModel.listingURL
-        var pages = 0
-        while let url = next, pages < 20 {
-            pages += 1
-            var req = URLRequest(url: url, timeoutInterval: 30)
-            req.setValue("application/json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: req)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                throw RelayErrorText("Die Dateiliste des Modells ließ sich nicht abrufen.")
-            }
-            guard let page = VoiceModel.files(listing: data) else {
-                throw RelayErrorText("Die Dateiliste des Modells ist nicht lesbar.")
-            }
-            for f in page where !files.contains(where: { $0.path == f.path }) { files.append(f) }
-            next = VoiceModel.nextPage(link: http.value(forHTTPHeaderField: "Link"))
-        }
+        // Feste Liste mit Größe und SHA-256 an fester Revision, keine Dateiliste vom Server (Sicherheitsprüfung 21.12.2026)
+        let files = VoiceModel.manifest
         let missing = VoiceModel.missing(in: files)
         guard missing.isEmpty else {
             throw RelayErrorText("Im Modell fehlt: \(missing.joined(separator: ", ")).")
@@ -266,13 +250,14 @@ final class SupertonicStore: ObservableObject {
             guard let url = VoiceModel.fileURL(f.path) else { continue }
             let dest = dir.appendingPathComponent(f.path)
             // schon vollständig da (abgebrochener Versuch): nicht noch einmal laden
-            if f.size > 0, let have = (try? fm.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber, have.int64Value == f.size {
+            let have = fm.fileExists(atPath: dest.path) ? await Task.detached(operation: { VoiceModel.matches(f, at: dest) }).value : false
+            if have {
                 done += f.size
                 phase = .downloading(done: done, total: total)
                 continue
             }
             let base = done
-            let tmp = try await Self.fetch(url) { [weak self] part in
+            let tmp = try await Self.fetch(url, limit: f.size) { [weak self] part in
                 Task { @MainActor in
                     guard let self, case .downloading = self.phase else { return }
                     self.phase = .downloading(done: base + min(part, f.size), total: total)
@@ -281,10 +266,11 @@ final class SupertonicStore: ObservableObject {
             try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: dest)
             try fm.moveItem(at: tmp, to: dest)
-            // Stimmt die Größe nicht mit der Dateiliste überein, kam etwas anderes als die Datei (Fehlerseite, Abbruch).
-            if f.size > 0, let got = (try? fm.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber, got.int64Value != f.size {
+            // Größe und SHA-256 müssen zur festen Liste passen, sonst kam etwas anderes als die Datei.
+            let intact = await Task.detached(operation: { VoiceModel.matches(f, at: dest) }).value
+            if !intact {
                 try? fm.removeItem(at: dest)
-                throw RelayErrorText("Eine Datei des Modells kam unvollständig an. Bitte noch einmal laden.")
+                throw RelayErrorText("Eine Datei des Modells ist unvollständig oder verändert. Bitte noch einmal laden.")
             }
             done += f.size
             phase = .downloading(done: done, total: total)
@@ -296,7 +282,7 @@ final class SupertonicStore: ObservableObject {
 
     /// Lädt eine Datei in eine Zwischenablage und meldet die geladenen Bytes. Außerhalb des Hauptthreads gebaut:
     /// Die Rückrufe der Übertragung laufen auf fremden Threads.
-    nonisolated private static func fetch(_ url: URL, progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
+    nonisolated private static func fetch(_ url: URL, limit: Int64, progress: @escaping @Sendable (Int64) -> Void) async throws -> URL {
         let box = TaskBox()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (c: CheckedContinuation<URL, Error>) in
@@ -304,6 +290,10 @@ final class SupertonicStore: ObservableObject {
                 req.allowsCellularAccess = true
                 let task = URLSession.shared.downloadTask(with: req) { tmp, response, error in
                     box.observation?.invalidate()
+                    if box.exceeded {
+                        c.resume(throwing: RelayErrorText("Eine Datei des Modells ist größer als erwartet. Abgebrochen."))
+                        return
+                    }
                     if let error {
                         c.resume(throwing: (error as? URLError)?.code == .cancelled ? CancellationError() : error)
                         return
@@ -321,7 +311,10 @@ final class SupertonicStore: ObservableObject {
                         c.resume(throwing: error)
                     }
                 }
-                box.observation = task.progress.observe(\.completedUnitCount) { p, _ in progress(p.completedUnitCount) }
+                box.observation = task.progress.observe(\.completedUnitCount) { [weak box] p, _ in
+                    if p.completedUnitCount > limit { box?.exceeded = true; box?.task?.cancel() }
+                    progress(p.completedUnitCount)
+                }
                 box.task = task
                 task.resume()
             }
@@ -497,6 +490,7 @@ final class SupertonicStore: ObservableObject {
 private final class TaskBox: @unchecked Sendable {
     var task: URLSessionDownloadTask?
     var observation: NSKeyValueObservation?
+    var exceeded = false
 }
 
 /// Spielt erzeugten Ton ab (mono, 44,1 kHz) und meldet, wenn er zu Ende ist.

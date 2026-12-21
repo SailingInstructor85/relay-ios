@@ -1,13 +1,16 @@
 import Foundation
+import Crypto
 
 /// Jarvis' Stimme auf dem Gerät: Supertonic 3, Stimme M2 (Martin, 24.11.2026). Hier steht, welche Dateien die App
-/// dafür von Hugging Face lädt und wie sie die Dateiliste liest. Die Liste kommt von einem fremden Server und gilt
-/// als nicht vertrauenswürdig: nur erwartete Pfade, keine Pfade nach außen, eine Obergrenze für die Größe.
+/// dafür von Hugging Face lädt. Die Ablage gehört einem Dritten und kann sich ändern. Deshalb stehen Revision (Commit),
+/// Pfad, Größe und SHA-256 jeder Datei fest in der App (Sicherheitsprüfung 21.12.2026). Die App lädt nur diese Liste
+/// und verwirft jede Datei, deren Größe oder Prüfsumme abweicht.
 /// Ein späterer Wechsel des Modells tauscht diese Angaben und die Maschine in der App, sonst nichts.
 public enum VoiceModel {
     /// Ablage der für Apple-Geräte umgewandelten Fassung (CoreML), nicht von Supertone selbst veröffentlicht.
     public static let repo = "aufklarer/Supertonic-3-CoreML"
-    public static let revision = "main"
+    /// Fester Commit der Ablage (Stand 24.06.2026). Nie „main“: Der Zweig kann sich ändern.
+    public static let revision = "d159f984aa1c4ccaafd0541076463e422cf75408"
     public static let voice = "M2"
     public static let language = "de"
     /// Wert der Einstellung „Stimme Deutsch“, wenn Supertonic gewählt ist (sonst die Kennung einer Apple-Stimme).
@@ -25,12 +28,50 @@ public enum VoiceModel {
     public struct File: Equatable, Sendable {
         public let path: String
         public let size: Int64
-        public init(path: String, size: Int64) { self.path = path; self.size = size }
+        /// SHA-256 als 64 Zeichen Kleinbuchstaben-Hex, leer nur in Tests.
+        public let sha256: String
+        public init(path: String, size: Int64, sha256: String = "") { self.path = path; self.size = size; self.sha256 = sha256 }
     }
 
-    /// Adresse der Dateiliste (eine Seite, weitere über den Link-Kopf der Antwort).
-    public static var listingURL: URL {
-        URL(string: "https://huggingface.co/api/models/\(repo)/tree/\(revision)?recursive=true")!
+    /// Die Dateien des Modells mit Größe und SHA-256 an der festen Revision. Mehr lädt die App nicht.
+    public static let manifest: [File] = [
+        File(path: "DurationPredictor.mlpackage/Data/com.apple.CoreML/model.mlmodel", size: 83267, sha256: "23f4128d68de2cc0aacd5568d134d33f0340deeac64443bd5dc2073a4fada293"),
+        File(path: "DurationPredictor.mlpackage/Data/com.apple.CoreML/weights/weight.bin", size: 3590080, sha256: "714d7d6bcf0cbae95a8e0a27c88b643961d0785fe381d33243fc679fd1b76625"),
+        File(path: "DurationPredictor.mlpackage/Manifest.json", size: 617, sha256: "d72fa5f4cfb08dc829a1876d2658acbc5e84d8dbfe14ddbab773d2d975e8b0eb"),
+        File(path: "TextEncoder.mlpackage/Data/com.apple.CoreML/model.mlmodel", size: 128982, sha256: "3671067b6123ea2fdefc2b36fde98ea25d09a0c9ebc0051e7b2b195387d088a7"),
+        File(path: "TextEncoder.mlpackage/Data/com.apple.CoreML/weights/weight.bin", size: 36035200, sha256: "9618a75954419ab1e19d1f0946df20ab391d993632f0d2478085c32ddc17e8d7"),
+        File(path: "TextEncoder.mlpackage/Manifest.json", size: 617, sha256: "33ebd42afa73cb888cbfb19b863ca298c8a33f46511b4cdf32fe3e73a37e6b49"),
+        File(path: "VectorEstimator.mlpackage/Data/com.apple.CoreML/model.mlmodel", size: 289258, sha256: "b14fb761f8d755f4859d53116478be091cae378a32bbd75cad7be245ea475b2a"),
+        File(path: "VectorEstimator.mlpackage/Data/com.apple.CoreML/weights/weight.bin", size: 255276032, sha256: "593cb7df14efd8d98e6e0543e0c18fb5778f3602e36164ec0dcf35f5c713e1fd"),
+        File(path: "VectorEstimator.mlpackage/Manifest.json", size: 617, sha256: "1364744e379b50ff0ca7d005ab431efe910d6db13d35138541ec71e7ae722796"),
+        File(path: "Vocoder.mlpackage/Data/com.apple.CoreML/model.mlmodel", size: 64393, sha256: "a1f37fe142b88dc57487092be463de4e0a1ec8bf850128f03c34005a28c1be33"),
+        File(path: "Vocoder.mlpackage/Data/com.apple.CoreML/weights/weight.bin", size: 101339136, sha256: "f0f325c9e90fe325cf1450e7f5f204ded3a8771b32d5e151435a9fb0fc07ac6d"),
+        File(path: "Vocoder.mlpackage/Manifest.json", size: 617, sha256: "e5a6ae1e6dfced49ac7238b25a018bd992f3611d3fb4cff2f48cc4ddbdbebf8b"),
+        File(path: "tts.json", size: 8253, sha256: "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09"),
+        File(path: "unicode_indexer.json", size: 277676, sha256: "9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f"),
+        File(path: "voice_styles/\(voice).json", size: 292055, sha256: "b76cbf62bac707c710cf0ae5aba5e31eea1a6339a9734bfae33ab98499534a50"),
+    ]
+
+    /// SHA-256 einer Datei auf der Platte, in Blöcken gelesen (die größte Datei hat 255 MB). nil, wenn sie sich nicht lesen lässt.
+    public static func sha256(ofFile url: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? h.close() }
+        var hasher = SHA256()
+        while true {
+            do {
+                // nil oder leer: Ende der Datei
+                guard let chunk = try h.read(upToCount: 1 << 20), !chunk.isEmpty else { break }
+                hasher.update(data: chunk)
+            } catch { return nil }
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Stimmt die Datei auf der Platte mit dem Eintrag überein (Größe und SHA-256)?
+    public static func matches(_ file: File, at url: URL) -> Bool {
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+              size.int64Value == file.size else { return false }
+        return sha256(ofFile: url) == file.sha256
     }
 
     /// Adresse einer Datei der Ablage, nil bei einem unzulässigen Pfad.
@@ -54,31 +95,6 @@ public enum VoiceModel {
         return single.contains(path) || bundles.contains { path.hasPrefix($0) }
     }
 
-    /// Die gebrauchten Dateien aus einer Seite der Dateiliste (JSON-Feld mit `type`, `path`, `size`).
-    public static func files(listing data: Data) -> [File]? {
-        guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return nil }
-        var out: [File] = []
-        for r in rows {
-            guard (r["type"] as? String) == "file", let path = r["path"] as? String, wanted(path) else { continue }
-            let size = (r["size"] as? NSNumber)?.int64Value ?? (r["size"] as? Int).map(Int64.init) ?? 0
-            guard size >= 0 else { continue }
-            if !out.contains(where: { $0.path == path }) { out.append(File(path: path, size: size)) }
-        }
-        return out
-    }
-
-    /// Adresse der nächsten Seite aus dem Link-Kopf (`<…>; rel="next"`), nur beim selben Server.
-    public static func nextPage(link: String?) -> URL? {
-        guard let link else { return nil }
-        for part in link.components(separatedBy: ",") where part.contains("rel=\"next\"") {
-            guard let a = part.firstIndex(of: "<"), let b = part.firstIndex(of: ">"), a < b,
-                  let url = URL(string: String(part[part.index(after: a)..<b])),
-                  url.scheme == "https", url.host == "huggingface.co" else { return nil }
-            return url
-        }
-        return nil
-    }
-
     /// Was fehlt, damit das Modell vollständig ist? Leer heißt vollständig. Ohne Stimme oder ohne einen der vier
     /// Modellteile lässt sich nichts sprechen.
     public static func missing(in files: [File]) -> [String] {
@@ -87,7 +103,12 @@ public enum VoiceModel {
         return out
     }
 
-    public static func totalBytes(_ files: [File]) -> Int64 { files.reduce(0) { $0 + $1.size } }
+    public static func totalBytes(_ files: [File]) -> Int64 {
+        files.reduce(0) { acc, f in
+            let (sum, overflow) = acc.addingReportingOverflow(max(0, f.size))
+            return overflow ? Int64.max : sum
+        }
+    }
 
     /// „412 MB“ für die Anzeige.
     public static func sizeText(_ bytes: Int64) -> String {
@@ -179,8 +200,12 @@ public struct VoiceCompute: Equatable, Sendable {
     /// Satzes (damit sich eine Meldung zuordnen lässt), ob die App vorn war, und der Grund.
     public static func fallbackLine(sentence: String, reason: String, foreground: Bool, start: Int = 40) -> String {
         let one = sentence.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        let head = one.count > start ? String(one.prefix(start)) + "…" : one
         let place = foreground ? "App vorn" : "App im Hintergrund"
+        // start <= 0: kein Text aus der Antwort ins Protokoll (Einstellung „Nutzung aufzeichnen“ ist aus)
+        guard start > 0 else {
+            return "Apple-Stimme statt Supertonic (\(place)), Satz mit \(one.count) Zeichen. Grund: " + brief(reason, limit: 200)
+        }
+        let head = one.count > start ? String(one.prefix(start)) + "…" : one
         return "Apple-Stimme statt Supertonic (\(place)): „\(head)“. Grund: " + brief(reason, limit: 200)
     }
 

@@ -81,7 +81,7 @@ public final class SupertonicTTSModel: @unchecked Sendable {
         // 1) duration → seconds, /speed.
         var dur = try graphs.predictDuration(textIds: textIds, styleDp: styleDp, textMask: textMask)
         dur /= options.speed
-        guard dur > 0, dur.isFinite else { return [] }
+        guard dur > 0, dur.isFinite, dur < 600 else { return [] }  // Obergrenze gegen ein verfälschtes Modell (Prüfung 21.12.2026)
 
         // 2) text embedding (reused across the ODE steps).
         let textEmb = try graphs.encodeText(textIds: textIds, styleTtl: styleTtl, textMask: textMask)

@@ -2,34 +2,36 @@ import XCTest
 @testable import RelayCore
 
 final class VoiceModelTests: XCTestCase {
-    private func listing(_ rows: [[String: Any]]) -> Data { try! JSONSerialization.data(withJSONObject: rows) }
-
-    func testListingKeepsOnlyNeededFiles() {
-        let data = listing([
-            ["type": "directory", "path": "Vocoder.mlpackage", "size": 0],
-            ["type": "file", "path": "Vocoder.mlpackage/Manifest.json", "size": 600],
-            ["type": "file", "path": "Vocoder.mlpackage/Data/com.apple.CoreML/weights/weight.bin", "size": 100_000_000],
-            ["type": "file", "path": "TextEncoder.mlpackage/Manifest.json", "size": 600],
-            ["type": "file", "path": "DurationPredictor.mlpackage/Manifest.json", "size": 600],
-            ["type": "file", "path": "VectorEstimator.mlpackage/Manifest.json", "size": 600],
-            ["type": "file", "path": "voice_styles/M2.json", "size": 300_000],
-            ["type": "file", "path": "voice_styles/F1.json", "size": 300_000],
-            ["type": "file", "path": "tts.json", "size": 2000],
-            ["type": "file", "path": "unicode_indexer.json", "size": 400_000],
-            ["type": "file", "path": "README.md", "size": 5000],
-            ["type": "file", "path": "../../Library/Preferences/x.plist", "size": 10],
-        ])
-        let files = VoiceModel.files(listing: data)!
-        XCTAssertEqual(files.count, 8)
-        XCTAssertFalse(files.contains { $0.path.contains("F1") || $0.path == "README.md" || $0.path.contains("..") })
-        XCTAssertEqual(VoiceModel.totalBytes(files), 100_000_000 + 4 * 600 + 300_000 + 2000 + 400_000)
-        XCTAssertEqual(VoiceModel.missing(in: files), [])
+    func testManifestIsPinnedAndComplete() {
+        XCTAssertEqual(VoiceModel.revision.count, 40)
+        XCTAssertNotEqual(VoiceModel.revision, "main")
+        XCTAssertEqual(VoiceModel.manifest.count, 15)
+        XCTAssertEqual(VoiceModel.missing(in: VoiceModel.manifest), [])
+        for f in VoiceModel.manifest {
+            XCTAssertTrue(VoiceModel.wanted(f.path), f.path)
+            XCTAssertGreaterThan(f.size, 0, f.path)
+            XCTAssertEqual(f.sha256.count, 64, f.path)
+            XCTAssertTrue(f.sha256.allSatisfy { "0123456789abcdef".contains($0) }, f.path)
+        }
+        XCTAssertEqual(Set(VoiceModel.manifest.map(\.path)).count, VoiceModel.manifest.count)
+        XCTAssertLessThanOrEqual(VoiceModel.totalBytes(VoiceModel.manifest), VoiceModel.maxBytes)
     }
 
-    func testListingRejectsGarbage() {
-        XCTAssertNil(VoiceModel.files(listing: Data("<html>".utf8)))
-        XCTAssertNil(VoiceModel.files(listing: Data("{\"error\":\"x\"}".utf8)))
-        XCTAssertEqual(VoiceModel.files(listing: Data("[]".utf8)), [])
+    func testChecksumMatchesOnlyTheRightContent() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("vm-\(UUID().uuidString)")
+        try Data("abc".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        XCTAssertEqual(VoiceModel.sha256(ofFile: url), abc)
+        XCTAssertTrue(VoiceModel.matches(.init(path: "tts.json", size: 3, sha256: abc), at: url))
+        XCTAssertFalse(VoiceModel.matches(.init(path: "tts.json", size: 3, sha256: String(repeating: "0", count: 64)), at: url))
+        XCTAssertFalse(VoiceModel.matches(.init(path: "tts.json", size: 4, sha256: abc), at: url))
+        XCTAssertFalse(VoiceModel.matches(.init(path: "tts.json", size: 3, sha256: abc), at: url.appendingPathExtension("fehlt")))
+    }
+
+    func testTotalBytesDoesNotOverflow() {
+        let big = VoiceModel.File(path: "a", size: Int64.max - 5)
+        XCTAssertEqual(VoiceModel.totalBytes([big, big]), Int64.max)
     }
 
     func testMissingNamesWhatIsNotThere() {
@@ -53,15 +55,7 @@ final class VoiceModelTests: XCTestCase {
         XCTAssertFalse(VoiceModel.wanted("Vocoder.mlpackagex/a"))
         XCTAssertNil(VoiceModel.fileURL("../x"))
         XCTAssertEqual(VoiceModel.fileURL("voice_styles/M2.json")?.absoluteString,
-                       "https://huggingface.co/aufklarer/Supertonic-3-CoreML/resolve/main/voice_styles/M2.json")
-    }
-
-    func testNextPageOnlyOnTheSameServer() {
-        let ok = "<https://huggingface.co/api/models/a/b/tree/main?recursive=true&cursor=abc>; rel=\"next\""
-        XCTAssertEqual(VoiceModel.nextPage(link: ok)?.host, "huggingface.co")
-        XCTAssertNil(VoiceModel.nextPage(link: "<https://example.org/x>; rel=\"next\""))
-        XCTAssertNil(VoiceModel.nextPage(link: "<https://huggingface.co/x>; rel=\"prev\""))
-        XCTAssertNil(VoiceModel.nextPage(link: nil))
+                       "https://huggingface.co/aufklarer/Supertonic-3-CoreML/resolve/\(VoiceModel.revision)/voice_styles/M2.json")
     }
 
     func testSizeAndSpeed() {
@@ -177,6 +171,10 @@ final class VoiceModelTests: XCTestCase {
         XCTAssertFalse(line.contains("setzt es dann um"))
         let front = VoiceCompute.fallbackLine(sentence: "Kurz.\nZweite Zeile", reason: "Modell lädt", foreground: true)
         XCTAssertEqual(front, "Apple-Stimme statt Supertonic (App vorn): „Kurz. Zweite Zeile“. Grund: Modell lädt")
+        // ohne Aufzeichnung kein Text aus der Antwort
+        let quiet = VoiceCompute.fallbackLine(sentence: "Geheimer Satz", reason: "x", foreground: true, start: 0)
+        XCTAssertFalse(quiet.contains("Geheimer"))
+        XCTAssertEqual(quiet, "Apple-Stimme statt Supertonic (App vorn), Satz mit 13 Zeichen. Grund: x")
         // lange Fehlermeldungen von iOS werden gekürzt
         let long = VoiceCompute.fallbackLine(sentence: "Hallo", reason: String(repeating: "x", count: 900), foreground: true)
         XCTAssertTrue(long.hasSuffix("…"))
