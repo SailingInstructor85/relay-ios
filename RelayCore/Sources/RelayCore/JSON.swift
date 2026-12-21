@@ -38,10 +38,16 @@ public enum JSON: Sendable, Equatable, Codable {
 
     public var isNull: Bool { if case .null = self { return true }; return false }
     public var string: String? {
-        switch self { case .string(let s): return s; case .number(let d): return d.rounded() == d ? String(Int64(d)) : String(d); default: return nil }
+        switch self { case .string(let s): return s; case .number(let d): return d.isFinite && d.rounded() == d && abs(d) < Self.limit ? String(Int64(d)) : String(d); default: return nil }
     }
+    /// Größter Betrag, den Zahlen vom Gateway behalten. Alles darüber wird auf diesen Wert begrenzt, nan und inf werden
+    /// zu nil. So kann kein Aufrufer mit `Int(...)` über den Wertebereich laufen und die App abstürzen lassen.
+    static let limit = 1e15
     public var double: Double? {
-        switch self { case .number(let d): return d; case .string(let s): return Double(s); default: return nil }
+        let raw: Double?
+        switch self { case .number(let d): raw = d; case .string(let s): raw = Double(s); default: raw = nil }
+        guard let d = raw, d.isFinite else { return nil }
+        return min(max(d, -Self.limit), Self.limit)
     }
     public var int: Int? { double.map { Int($0) } }
     public var bool: Bool? {

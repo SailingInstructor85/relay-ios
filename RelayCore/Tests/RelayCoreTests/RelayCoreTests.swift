@@ -7,6 +7,21 @@ final class RelayCoreTests: XCTestCase {
         return try XCTUnwrap(JSON.parse(try Data(contentsOf: url)))
     }
 
+    /// Zahlen vom Gateway dürfen die App nicht über Int(...) abstürzen lassen (Sicherheitsprüfung 21.12.2026).
+    func testHugeAndNonFiniteNumbersAreHarmless() throws {
+        let j = try XCTUnwrap(JSON.parse(#"{"a": 1e300, "b": -1e30, "c": "nan", "d": "inf", "e": "1e999", "f": 42, "g": 1e30}"#))
+        XCTAssertEqual(j["a"].int, 1_000_000_000_000_000)
+        XCTAssertEqual(j["b"].int, -1_000_000_000_000_000)
+        XCTAssertNil(j["c"].double)
+        XCTAssertNil(j["d"].int)
+        XCTAssertNil(j["e"].int)
+        XCTAssertEqual(j["f"].int, 42)
+        XCTAssertEqual(j.num("a"), 1e15)
+        XCTAssertEqual(j.num("c", 7), 7)
+        _ = j["g"].string  // trappte früher bei Int64(d)
+        _ = AccountsText.uptime(j.num("a") * 10)
+    }
+
     func testJSONRoundTrip() {
         let o: JSON = ["type": "rpc", "id": "abc", "params": ["n": 3, "x": 1.5, "b": true, "l": ["a"]]]
         let back = JSON.parse(o.serialized())
