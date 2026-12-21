@@ -7,26 +7,37 @@ on:
     paths-ignore: ["docs/**", "*.md"]
   workflow_dispatch:
 
+# Nur lesen. Schreibrechte hat allein der Job „release“ (Sicherheitsprüfung 21.12.2026).
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   core-tests:
     runs-on: ubuntu-latest
     container: swift:6.4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: swift test
         working-directory: RelayCore
 
   ipa:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Xcode version
         run: xcodebuild -version
+      - name: Install xcodegen (feste Version, Prüfsumme)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Generate project
-        run: brew install xcodegen && xcodegen generate
+        run: |
+          xcodegen generate
+          # Abhängigkeiten von RelayCore auf die Stände aus RelayCore/Package.resolved festlegen
+          mkdir -p Relay.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp RelayCore/Package.resolved Relay.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
       - name: Version
         run: |
           V=$(grep MARKETING_VERSION project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
@@ -40,7 +51,7 @@ jobs:
         run: |
           xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
+            -derivedDataPath build -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             build > build.log 2>&1 && rc=0 || rc=$?
@@ -53,30 +64,44 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/Relay.app Payload/
           zip -qry Relay-unsigned.ipa Payload
           ls -la Relay-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Relay-unsigned-ipa
           path: Relay-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with: { name: build-log, path: build.log }
-      - name: SideStore source (tags)
+
+  release:
+    # Nur bei Tags v*: bekommt die gebaute IPA als Artefakt und legt das Release an. Als einziger Job mit Schreibrechten,
+    # ohne Xcode, xcodegen und Swift-Pakete (Sicherheitsprüfung 21.12.2026).
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: ipa
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Relay-unsigned-ipa
+      - name: SideStore source
         # Versionsbeschreibung („Neu in dieser Version“) aus dem Abschnitt der Version in CHANGELOG.md
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          V="${GITHUB_REF#refs/tags/v}"
+          BUILD="${{ github.run_number }}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
           cp Relay-unsigned.ipa Relay.ipa
-          python3 scripts/make_source.py Relay.ipa "$VERSION" "$BUILD" "${{ github.repository }}" "${GITHUB_REF#refs/tags/}" source.json CHANGELOG.md
-      - name: Release-Text (tags)
+          python3 scripts/make_source.py Relay.ipa "$V" "$BUILD" "${{ github.repository }}" "${GITHUB_REF#refs/tags/}" source.json CHANGELOG.md
+      - name: Release-Text
         # Der Abschnitt der Version aus CHANGELOG.md plus Links auf README, Nachtlog und Changelog; fehlt der
         # Abschnitt, schreibt das Skript einen kurzen Standardtext und der Schritt bleibt grün.
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           python3 scripts/changelog_section.py "$VERSION" --changelog CHANGELOG.md --repo "${{ github.repository }}" \
             --tag "${GITHUB_REF#refs/tags/}" --release --out release.md
           cat release.md
-      - name: Release (tags)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+      - name: Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           body_path: release.md
           files: |
@@ -103,11 +128,21 @@ jobs:
           # Bilder der Hauptbildschirme (dunkel und hell) für den Umbau der Oberfläche; Artefakt simulator-results-design
           - { name: design, classes: "DesignTests TabTests InboxTests" }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Xcode version
         run: xcodebuild -version
+      - name: Install xcodegen (feste Version, Prüfsumme)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Generate project
-        run: brew install xcodegen && xcodegen generate
+        run: |
+          xcodegen generate
+          # Abhängigkeiten von RelayCore auf die Stände aus RelayCore/Package.resolved festlegen
+          mkdir -p Relay.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          cp RelayCore/Package.resolved Relay.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
       - name: Simulator waehlen und starten
         timeout-minutes: 15
         run: |
@@ -126,7 +161,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug \
-            -sdk iphonesimulator -destination "id=$UDID" -derivedDataPath build-sim \
+            -sdk iphonesimulator -destination "id=$UDID" -derivedDataPath build-sim -onlyUsePackageVersionsFromResolvedFile \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build-for-testing > build-sim.log 2>&1 && rc=0 || rc=$?
           grep -E "error:|BUILD (SUCCEEDED|FAILED)|TEST BUILD (SUCCEEDED|FAILED)" build-sim.log | sort -u || true
@@ -209,7 +244,7 @@ jobs:
           ls out/shots | wc -l
       # Der Upload ist Beiwerk: schlägt er fehl (Lauf 42325452387: „Request timeout … CreateArtifact“ fünfmal),
       # bleibt der Teil grün, wenn die Tests grün waren.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         continue-on-error: true
         with:
@@ -220,7 +255,7 @@ jobs:
             out/*.log
             out/crash-reports.txt
             out/rpc-all.jsonl
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         continue-on-error: true
         with:
