@@ -52,6 +52,20 @@ final class PhoneAccessTests: XCTestCase {
         XCTAssertEqual(PhonePolicy.decide(cmd("device_info", by: "a"), settings: s, foreground: true, now: now, log: log), .refuse(.rateLimit))
         XCTAssertEqual(PhonePolicy.decide(cmd("device_info", by: "b"), settings: s, foreground: true, now: now, log: log), .run)
         XCTAssertEqual(PhonePolicy.decide(cmd("device_info", by: "a"), settings: s, foreground: true, now: now + 3600, log: log), .run)
+        // laufende Befehle zählen mit (Schwall gleichzeitiger Befehle)
+        let running = (0..<30).map { PhoneLogEntry(id: "r\($0)", ts: now, command: "device_info", requestedBy: "c", reason: "", outcome: "running") }
+        XCTAssertEqual(PhonePolicy.decide(cmd("device_info", by: "c"), settings: s, foreground: true, now: now, log: [], inFlight: running), .refuse(.rateLimit))
+        XCTAssertEqual(PhonePolicy.decide(cmd("device_info", by: "d"), settings: s, foreground: true, now: now, log: [], inFlight: Array(running.prefix(29))), .run)
+        // wechselnde Namen umgehen die Gesamtgrenze nicht
+        let many = (0..<PhoneCatalog.ratePerHourTotal).map { PhoneLogEntry(id: "m\($0)", ts: now, command: "device_info", requestedBy: "n\($0)", reason: "", outcome: "done") }
+        XCTAssertEqual(PhonePolicy.decide(cmd("device_info", by: "neu"), settings: s, foreground: true, now: now, log: many), .refuse(.rateLimit))
+        // Freigabe wird nach langem Lesen erneut geprüft
+        let fs = PhoneSettings(areas: [.files], folders: ["scans"])
+        XCTAssertNil(PhonePolicy.stillAllowed(cmd("files_get", ["folder": "scans", "path": "a"]), settings: fs))
+        var off = fs; off.killswitch = true
+        XCTAssertEqual(PhonePolicy.stillAllowed(cmd("files_get", ["folder": "scans", "path": "a"]), settings: off), .killswitch)
+        var noFolder = fs; noFolder.folders = []
+        XCTAssertEqual(PhonePolicy.stillAllowed(cmd("files_get", ["folder": "scans", "path": "a"]), settings: noFolder), .notAllowed)
     }
 
     func testPaths() {

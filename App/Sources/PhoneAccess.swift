@@ -38,6 +38,8 @@ final class PhoneAccessStore: ObservableObject {
     private var deferred: [PhoneCommand] = []   // warten auf den Vordergrund (Zwischenablage)
     private var handled: Set<String> = []
     private var active = 0
+    /// Angenommene, noch nicht abgeschlossene Befehle: zählen für die Obergrenze je Stunde mit.
+    private var inFlight: [PhoneLogEntry] = []
     private let net = NWPathMonitor()
     fileprivate var netKind = "unbekannt"
 
@@ -173,7 +175,7 @@ final class PhoneAccessStore: ObservableObject {
     func handle(_ c: PhoneCommand) {
         guard !handled.contains(c.id) else { return }
         let now = Date().timeIntervalSince1970
-        switch PhonePolicy.decide(c, settings: settings, foreground: isFront, now: now, log: log) {
+        switch PhonePolicy.decide(c, settings: settings, foreground: isFront, now: now, log: log, inFlight: inFlight) {
         case .waitForForeground:
             if !deferred.contains(where: { $0.id == c.id }) { deferred.append(c) }
         case .refuse(let e):
@@ -182,9 +184,11 @@ final class PhoneAccessStore: ObservableObject {
         case .run:
             handled.insert(c.id)
             active += 1
+            inFlight.append(PhoneLogEntry(id: c.id, ts: now, command: c.name, requestedBy: c.requestedBy, reason: c.reason, outcome: "running"))
             Task {
                 await execute(c, started: now)
                 active -= 1
+                inFlight.removeAll { $0.id == c.id }
             }
         }
     }
@@ -211,6 +215,7 @@ final class PhoneAccessStore: ObservableObject {
             case "files_get":
                 let (root, parts) = try folder(c)
                 let (name, data) = try await Task.detached { try PhoneAccessStore.read(root: root, parts: parts, max: PhoneCatalog.maxFileBytes) }.value
+                try stillAllowed(c)
                 let path = try await AppModel.shared.upload(name: name, data: data)
                 out = .ok(.object(["name": .string(name), "size": .number(Double(data.count))]), file: path, detail: "Datei, \(PhoneLog.size(data.count))")
             case "photos_recent":
@@ -220,6 +225,7 @@ final class PhoneAccessStore: ObservableObject {
             case "photos_get":
                 try await photosAllowed()
                 let (name, data) = try await photo(c)
+                try stillAllowed(c)
                 let path = try await AppModel.shared.upload(name: name, data: data)
                 out = .ok(.object(["name": .string(name), "size": .number(Double(data.count))]), file: path, detail: "Foto, \(PhoneLog.size(data.count))")
             case "clipboard_get":
@@ -235,6 +241,11 @@ final class PhoneAccessStore: ObservableObject {
             out = .fail(.failed, error.localizedDescription)
         }
         await finish(c, started: started, out)
+    }
+
+    /// Not-Aus, Bereich und Ordner nach dem (langen) Lesen noch einmal prüfen, bevor etwas hochgeladen wird.
+    private func stillAllowed(_ c: PhoneCommand) throws {
+        if let e = PhonePolicy.stillAllowed(c, settings: settings) { throw PhoneFail(e, "") }
     }
 
     private func finish(_ c: PhoneCommand, started: Double, _ out: Outcome) async {
@@ -347,7 +358,12 @@ final class PhoneAccessStore: ObservableObject {
                 let v = try u.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 if v.isDirectory == true { throw PhoneFail(.failed, "Das ist ein Ordner, files_list nehmen") }
                 if let s = v.fileSize, s > max { throw PhoneFail(.failed, "Datei zu groß (\(PhoneLog.size(s)), höchstens \(PhoneLog.size(max)))") }
-                result = (u.lastPathComponent, try Data(contentsOf: u))
+                // Auch ohne Größenangabe des Anbieters höchstens max + 1 Byte lesen
+                let h = try FileHandle(forReadingFrom: u)
+                defer { try? h.close() }
+                let data = try h.read(upToCount: max + 1) ?? Data()
+                if data.count > max { throw PhoneFail(.failed, "Datei zu groß (höchstens \(PhoneLog.size(max)))") }
+                result = (u.lastPathComponent, data)
             } catch { inner = error }
         }
         if let e = coordErr { throw e }

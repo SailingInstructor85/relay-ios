@@ -81,6 +81,8 @@ public enum PhoneCatalog {
     public static let maxFileBytes = 50 * 1024 * 1024
     public static let maxPhotos = 20
     public static let ratePerHour = 30
+    /// Obergrenze je Stunde für alle Absendernamen zusammen (ein Agent kann den Namen wechseln).
+    public static let ratePerHourTotal = 100
 
     public static func title(_ name: String) -> String { specs[name]?.title ?? name }
 
@@ -181,6 +183,11 @@ public enum PhoneLog {
         list.filter { $0.requestedBy == requester && $0.ts >= now - 3600 }.count
     }
 
+    /// Alle Befehle der letzten Stunde, unabhängig vom Absender.
+    public static func recentTotal(_ list: [PhoneLogEntry], now: Double) -> Int {
+        list.filter { $0.ts >= now - 3600 }.count
+    }
+
     public static func outcomeText(_ outcome: String) -> String {
         switch outcome {
         case "done": return "erledigt"
@@ -212,8 +219,10 @@ public enum PhonePolicy {
         case refuse(PhoneCmdError)
     }
 
+    /// `inFlight`: angenommene, noch nicht abgeschlossene Befehle. Sie zählen für die Obergrenze mit, sonst umgeht ein
+    /// Schwall gleichzeitiger Befehle die Grenze (Sicherheitsprüfung 21.12.2026).
     public static func decide(_ c: PhoneCommand, settings: PhoneSettings, foreground: Bool, now: Double,
-                              log: [PhoneLogEntry]) -> Decision {
+                              log: [PhoneLogEntry], inFlight: [PhoneLogEntry] = []) -> Decision {
         if c.expiresAt > 0, now > c.expiresAt { return .refuse(.expired) }
         if settings.killswitch { return .refuse(.killswitch) }
         if let e = PhoneCatalog.validate(c) { return .refuse(e) }
@@ -223,9 +232,20 @@ public enum PhonePolicy {
             if !settings.folders.contains(c.string("folder")) { return .refuse(.notAllowed) }
             if PhonePaths.components(c.string("path")) == nil { return .refuse(.notAllowed) }
         }
-        if PhoneLog.recentCount(log, by: c.requestedBy, now: now) >= PhoneCatalog.ratePerHour { return .refuse(.rateLimit) }
+        let counted = log + inFlight.filter { f in !log.contains { $0.id == f.id } }
+        if PhoneLog.recentCount(counted, by: c.requestedBy, now: now) >= PhoneCatalog.ratePerHour { return .refuse(.rateLimit) }
+        if PhoneLog.recentTotal(counted, now: now) >= PhoneCatalog.ratePerHourTotal { return .refuse(.rateLimit) }
         if spec.foreground && !foreground { return .waitForForeground }
         return .run
+    }
+
+    /// Gilt die Freigabe noch? Prüft Not-Aus, Bereich und Ordner erneut, kurz bevor ein langer Befehl Daten abgibt.
+    /// nil: erlaubt.
+    public static func stillAllowed(_ c: PhoneCommand, settings: PhoneSettings) -> PhoneCmdError? {
+        if settings.killswitch { return .killswitch }
+        guard let spec = PhoneCatalog.specs[c.name], settings.areas.contains(spec.area) else { return .notAllowed }
+        if spec.area == .files, !settings.folders.contains(c.string("folder")) { return .notAllowed }
+        return nil
     }
 }
 
