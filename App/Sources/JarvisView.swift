@@ -58,6 +58,15 @@ struct JarvisView: View {
     @State private var asking = false
     /// Rückmeldungen, die noch vorzulesen sind, sobald weder gesprochen noch zugehört wird.
     @State private var toSpeak: [String] = []
+    /// Gesprochene Fragen, deren Antwort noch kommt und vorgelesen werden soll.
+    @State private var awaitedVoice: Set<UUID> = []
+    /// Davon die, deren Gespräch inzwischen beendet ist oder über die etwas anderes vorgelesen wird: Ihre Antwort geht
+    /// über `toSpeak`, sobald die Stimme frei ist, statt stumm zu bleiben.
+    @State private var lateAnswers: Set<UUID> = []
+    /// Die zuletzt eingetroffene Antwort oder Rückmeldung, für „Noch einmal vorlesen“ (`JarvisReplay`).
+    @State private var newestAnswer: UUID?
+    /// Zählt die Sprachrunden: Eine abgebrochene, die erst später ausläuft, räumt nicht die inzwischen neue ab.
+    @State private var voiceRun = 0
     @State private var error: String?
     @State private var voiceTask: Task<Void, Never>?
     /// How the running recording is to end: a pause (ask right away), the stop button (into the field), send.
@@ -306,7 +315,7 @@ struct JarvisView: View {
         .onChange(of: inputFocused) { _, focused in if focused { model.warmJarvis() } }
         .onAppear { JarvisInbox.shared.visible = true }
         // Beim Verlassen geht die Tastatur zu (der Text im Feld bleibt als Entwurf). Sie blieb sonst im Hauptmenü stehen.
-        .onDisappear { JarvisInbox.shared.visible = false; stopVoice(); inputFocused = false; KeyboardWatch.hide() }
+        .onDisappear { JarvisInbox.shared.visible = false; lateAnswers = []; stopVoice(); inputFocused = false; KeyboardWatch.hide() }
         .onChange(of: voice.speaking) { _, s in if !s { if toSpeak.isEmpty { releaseIfDone() } else { speakPending() } } }
         .onChange(of: voice.listening) { _, l in if !l { speakPending() } }
         // eine Rückmeldung des Chiefs ist eingetroffen (`jarvis_say`): in den Verlauf und vorlesen
@@ -350,8 +359,33 @@ struct JarvisView: View {
         } message: { Text(JarvisContext.handOverMessage(lead?.name ?? "")) }
     }
 
+    private var replayable: JarvisTurn? { JarvisReplay.latest(turns.map(\.stored), newest: newestAnswer) }
+
+    /// „Noch einmal vorlesen“ rechts neben dem Mikrofon: Kreis mit Kreispfeil um einen Lautsprecher.
+    private var replayButton: some View {
+        Button { replay() } label: {
+            ZStack {
+                Circle().fill(Color.accentColor.opacity(0.18))
+                Image(systemName: "arrow.counterclockwise").font(.system(size: 38, weight: .regular))
+                Image(systemName: "speaker.wave.2.fill").font(.system(size: 12, weight: .bold)).offset(y: 2)
+            }
+            .foregroundStyle(Color.accentColor)
+            .frame(width: Self.replaySize, height: Self.replaySize)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(JarvisReplay.label)
+        .accessibilityIdentifier("jarvisReplay")
+    }
+
+    private static let replaySize: CGFloat = 64
+
     private var micBar: some View {
         HStack(spacing: 16) {
+            // Gegengewicht zum Knopf rechts: Das Mikrofon bleibt in der Mitte
+            if replayable != nil && !voice.speaking { Color.clear.frame(width: Self.replaySize, height: 1) }
             // nur solange vorgelesen wird: bricht sofort ab, auch der Rest einer noch eintreffenden Antwort bleibt stumm
             if voice.speaking {
                 Button { stopReading() } label: {
@@ -374,6 +408,7 @@ struct JarvisView: View {
             .disabled(asking && voiceTask == nil)
             .accessibilityLabel(voice.listening ? "Zuhören beenden" : "Sprechen")
             .accessibilityIdentifier("jarvisMic")
+            if replayable != nil { replayButton }
         }
         .padding(.vertical, 6)
         .animation(.easeInOut(duration: 0.15), value: voice.speaking)
@@ -726,16 +761,47 @@ struct JarvisView: View {
 
     /// While recording, the button ends the recording and keeps the words (into the field); while Jarvis answers or
     /// speaks, it stops everything; otherwise it starts listening.
+    /// Steht die Antwort noch aus, endet nur das Gespräch: Die Antwort wird gelesen, sobald sie da ist.
     private func micTapped() {
-        if voice.listening {
+        switch JarvisReplay.micTap(listening: voice.listening, running: voiceTask != nil, speaking: voice.speaking,
+                                   awaiting: !awaitedVoice.isEmpty) {
+        case .finishRecording:
             endedBy = .stop
             UsageRecorder.shared.record("jarvis", "aufnahme gestoppt", kind: "diktat", length: voice.partial.count)
             voice.stopListening()
-        } else if voiceTask != nil {
+        case .stop:
+            UsageRecorder.shared.record("jarvis", "gespräch gestoppt", kind: "vorlesen")
             stopVoice()
-        } else {
+        case .endKeepingAnswer:
+            UsageRecorder.shared.record("jarvis", "gespräch beendet, antwort kommt noch", kind: "vorlesen")
+            lateAnswers.formUnion(awaitedVoice)
+            stopVoice()
+            notice = JarvisReplay.answerComing
+        case .listen:
             startVoice(trigger: "button")
         }
+    }
+
+    /// „Noch einmal vorlesen“: die neueste Antwort von vorn, mit derselben Stimme wie sonst, auch wenn „Antworten
+    /// vorlesen“ aus ist. Ein laufendes Vorlesen bricht ab. Eine laufende Aufnahme endet, schon Gesprochenes steht
+    /// danach im Schreibfeld. Eine Antwort, die noch aussteht, wird danach gelesen.
+    private func replay() {
+        guard let t = replayable else { return }
+        let text = JarvisSay.spoken(t)
+        UsageRecorder.shared.record("jarvis", "antwort noch einmal vorgelesen", kind: "vorlesen", length: text.count)
+        let others = toSpeak.filter { $0 != text }
+        lateAnswers.formUnion(awaitedVoice)
+        voice.keepsScreenOnWhileSpeaking = true
+        if voice.listening {
+            // die Sprachrunde legt die Worte ins Feld, endet und liest dann, was in `toSpeak` wartet
+            toSpeak = [text] + others
+            endedBy = .stop
+            voice.stopListening()
+            return
+        }
+        stopVoice(release: false)
+        toSpeak = others
+        voice.speak(text)
     }
 
     /// Send: typed text right away; during a recording the words heard so far go out together with the typed text.
@@ -752,9 +818,14 @@ struct JarvisView: View {
 
     private func startVoice(trigger: String) {
         guard voiceTask == nil else { return }
+        voiceRun += 1
+        let run = voiceRun
         voiceTask = Task {
             // nach dem Gespräch: wartende Rückmeldungen des Chiefs lesen, sonst das Audio freigeben
-            defer { voiceTask = nil; model.conversationActive = false; if toSpeak.isEmpty { releaseIfDone() } else { speakPending() } }
+            defer {
+                if run == voiceRun { voiceTask = nil; model.conversationActive = false }
+                if toSpeak.isEmpty { releaseIfDone() } else { speakPending() }
+            }
             if let msg = await voice.authorize() { error = msg; return }
             var silent = 0
             var kind = trigger
@@ -815,14 +886,16 @@ struct JarvisView: View {
         }
     }
 
-    private func stopVoice() {
+    /// `release: false`, wenn gleich weiter vorgelesen wird: Das Audio bleibt dann bei Relay.
+    private func stopVoice(release: Bool = true) {
         voiceTask?.cancel()
+        voiceRun += 1
         toSpeak = []
         voice.stopListening()
         voice.stopSpeaking()
         voiceTask = nil
         model.conversationActive = false
-        voice.releaseAudio()
+        if release { voice.releaseAudio() }
     }
 
     /// Gespräch und Vorlesen fertig: Audio an andere Apps zurück (Spotify spielt weiter). Nicht zwischen zwei Runden
@@ -842,6 +915,7 @@ struct JarvisView: View {
         let new = JarvisSay.missing(in: turns.map(\.stored), stored: JarvisStore.load())
         guard !new.isEmpty else { return }
         turns += new.map(Turn.from)
+        newestAnswer = new.last?.id
         UsageRecorder.shared.record("jarvis", "rückmeldung", kind: "text", length: new.count)
         if speakAnswers {
             // Antworten auf Fragen aus der Warteschlange nur, wenn sie eingesprochen waren und die App vorn ist
@@ -869,6 +943,18 @@ struct JarvisView: View {
     private func edit(_ id: UUID, _ change: (inout Turn) -> Void) {
         guard let i = turns.firstIndex(where: { $0.id == id }) else { return }
         change(&turns[i])
+    }
+
+    /// Liest das Ergebnis einer gesprochenen Frage. Ist ihr Gespräch schon beendet (`lateAnswers`), wartet es, bis die
+    /// Stimme frei ist; sonst gilt wie bisher ein Stopp des Nutzers.
+    private func sayAnswer(_ text: String, to id: UUID) {
+        if lateAnswers.contains(id) {
+            if notice == JarvisReplay.answerComing { notice = nil }
+            toSpeak.append(text)
+            speakPending()
+        } else {
+            voice.speakUnlessStopped(text)
+        }
     }
 
     // MARK: ask
@@ -904,6 +990,8 @@ struct JarvisView: View {
         let awaiting = "jarvis-antwort-" + tid.uuidString
         if speak { ScreenAwake.shared.answerAwaited(awaiting) }
         defer { if speak { ScreenAwake.shared.answerArrived(awaiting) } }
+        if speak { awaitedVoice.insert(tid) }
+        defer { awaitedVoice.remove(tid); lateAnswers.remove(tid) }
         if speak {
             voice.keepsScreenOnWhileSpeaking = true  // auch während des Vorlesens, nicht nur beim Warten
             voice.beginReply()
@@ -914,7 +1002,7 @@ struct JarvisView: View {
             turns.removeAll { $0.id == tid }
             Outbox.shared.failDirect(tid.uuidString, .again(sent: false), why: "")
             UsageRecorder.shared.record("jarvis", "in postausgang", kind: byVoice ? "diktat" : "text", length: q.count)
-            if speak { voice.speakUnlessStopped(JarvisOutbox.spokenQueued) }
+            if speak { sayAnswer(JarvisOutbox.spokenQueued, to: tid) }
             return false
         }
         let streamed = Flag()
@@ -929,7 +1017,7 @@ struct JarvisView: View {
                     edit(tid) { $0.a += delta }
                     if !streamed.value { stamp.first = Date() }
                     streamed.value = true
-                    if speak { voice.feed(delta) }
+                    if speak && !lateAnswers.contains(tid) { voice.feed(delta) }
                 }
             }, onStatus: { o in
                 // „Am Rechner angekommen“, dann „Chief arbeitet daran“: Die Bestätigung steht unter der Frage und
@@ -947,7 +1035,7 @@ struct JarvisView: View {
             }
             if speak {
                 await Task.yield()
-                if streamed.value { voice.flush() } else { voice.speakUnlessStopped(final) }
+                if streamed.value && !lateAnswers.contains(tid) { voice.flush() } else { sayAnswer(final, to: tid) }
             }
             edit(tid) { $0.a = final }
         } catch {
@@ -956,7 +1044,7 @@ struct JarvisView: View {
             switch outcome {
             case .refused:
                 edit(tid) { $0.a = "Fehler: \(why)" }
-                if speak { voice.speakUnlessStopped("Das hat nicht geklappt.") }
+                if speak { sayAnswer("Das hat nicht geklappt.", to: tid) }
             case .again:
                 // nicht angekommen, oder das Gateway erkennt die Wiederholung: Die Frage wartet unter derselben
                 // Kennung im Postausgang und geht von selbst wieder hinaus. War sie schon bestätigt, holt der
@@ -965,7 +1053,7 @@ struct JarvisView: View {
                 turns.removeAll { $0.id == tid }
                 Outbox.shared.failDirect(tid.uuidString, outcome, why: why)
                 UsageRecorder.shared.record("jarvis", "in postausgang", kind: byVoice ? "diktat" : "text", length: q.count, error: why)
-                if speak && !confirmed { voice.speakUnlessStopped(JarvisOutbox.spokenQueued) }
+                if speak && !confirmed { sayAnswer(JarvisOutbox.spokenQueued, to: tid) }
                 return false
             case .unclear:
                 // nur mit einem Gateway ohne `ask_once`: Die Verbindung riss beim Warten, und ob die Frage am PC
@@ -973,7 +1061,7 @@ struct JarvisView: View {
                 turns.removeAll { $0.id == tid }
                 Outbox.shared.failDirect(tid.uuidString, outcome, why: why)
                 UsageRecorder.shared.record("jarvis", "fehler", kind: byVoice ? "diktat" : "text", error: why)
-                if speak { voice.speakUnlessStopped("Das hat nicht geklappt.") }
+                if speak { sayAnswer("Das hat nicht geklappt.", to: tid) }
                 return false
             }
         }
@@ -982,6 +1070,7 @@ struct JarvisView: View {
         // Ein noch offener Zug trägt keine Kennung; sonst hielte ein Zwischenstand im Speicher (eine parallele Frage
         // wurde fertig) die spätere Antwort aus dem Postausgang für eine Dublette.
         edit(tid) { $0.done = true; $0.ref = JarvisOutbox.ref(tid.uuidString) }
+        newestAnswer = tid
         persist()
         // erst jetzt, mit der Antwort auf Platte, verlässt die Nachricht den Postausgang
         Outbox.shared.endDirect(tid.uuidString)

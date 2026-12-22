@@ -2,6 +2,17 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.28 (2026-12-22)
+
+**Neu**
+- Jarvis-Feld: Rechts neben dem Mikrofon steht ein runder Knopf mit Kreispfeil und Lautsprecher. Ein Tipp liest die letzte Antwort noch einmal von vorn vor, auch eine nachgereichte Rückmeldung. Läuft schon ein Vorlesen, beginnt es neu.
+
+**Geändert**
+- Tippst du auf das Mikrofon, während Jarvis' Antwort noch aussteht, endet nur das Gespräch. Die Antwort wird vorgelesen, sobald sie da ist. Bisher blieb sie danach stumm.
+
+**Behoben**
+- Scheitert die Tonausgabe der Stimme Supertonic (heute im Auto bei jedem Satz), richtet Relay sie einmal neu ein, bevor die Apple-Stimme einspringt. Ob das im Auto reicht, ist noch nicht am Gerät geprüft.
+
 ## 0.4.27 (2026-12-21)
 
 **Neu**

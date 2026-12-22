@@ -943,6 +943,52 @@ final class JarvisTests: RelayTestCase {
         XCTAssertTrue(id("jarvisWeatherPopup").waitForExistence(timeout: 5), "Tipp auf die Karte öffnet das Pop-up nicht wieder")
     }
 
+    /// „Noch einmal vorlesen“ neben dem Mikrofon (Martin, 22.12.2026, im Auto): Ohne Antwort gibt es den Knopf nicht. Mit
+    /// Antwort liest ein Tipp sie vor, auch nach einem Stopp wieder, und ein Tipp während des Vorlesens beginnt von vorn.
+    func test38_JarvisReplaysLastAnswer() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        XCTAssertFalse(id("jarvisReplay").exists, "Knopf zum Vorlesen ohne Antwort")
+        typeInto("jarvisInput", "Wo ist der Bericht?")
+        tapID("jarvisSend")
+        XCTAssertTrue(id("jarvisReplay").waitForExistence(timeout: 20), "Knopf „Noch einmal vorlesen“ fehlt")
+        XCTAssertEqual(id("jarvisReplay").label, "Letzte Antwort noch einmal vorlesen")
+        let size = id("jarvisReplay").frame.size
+        XCTAssertGreaterThanOrEqual(min(size.width, size.height), 44, "Tippfläche zu klein: \(size)")
+        XCTAssertFalse(id("jarvisReplay").frame.intersects(id("jarvisMic").frame), "Knopf überdeckt das Mikrofon")
+        XCTAssertFalse(id("jarvisStopSpeaking").exists, "eine getippte Frage wird nicht von selbst vorgelesen")
+        shot("jarvis-noch-einmal-vorlesen")
+        tapID("jarvisReplay")
+        XCTAssertTrue(id("jarvisStopSpeaking").waitForExistence(timeout: 5), "der Knopf liest nicht vor")
+        shot("jarvis-liest-noch-einmal")
+        tapID("jarvisReplay")
+        XCTAssertTrue(id("jarvisStopSpeaking").waitForExistence(timeout: 5), "ein zweiter Tipp beginnt nicht von vorn")
+        tapID("jarvisStopSpeaking")
+        settle(1)
+        XCTAssertFalse(id("jarvisStopSpeaking").exists, "Vorlesen lässt sich nicht stoppen")
+        tapID("jarvisReplay")
+        XCTAssertTrue(id("jarvisStopSpeaking").waitForExistence(timeout: 5), "nach dem Stopp liest der Knopf nicht mehr vor")
+    }
+
+    /// Ein Tipp auf das Mikrofon, während die Antwort auf eine gesprochene Frage noch aussteht, beendet nur das Gespräch.
+    /// Bis 0.4.27 blieb die Antwort danach stumm (Martin, 22.12.2026, H-1201).
+    func test39_JarvisMicTapWhileWaitingKeepsAnswer() {
+        launchConnected()
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 8), "Jarvis nicht geöffnet")
+        typeInto("jarvisInput", "Bitte langsam antworten")  // der Mock lässt sich damit über 10 s Zeit
+        tapID("jarvisMic")
+        XCTAssertTrue(has("Welche Sitzung braucht mich gerade?", 5), "Teilergebnis der Aufnahme fehlt")
+        tapID("jarvisSend")
+        XCTAssertTrue(id("jarvisTaken").waitForExistence(timeout: 8), "die gesprochene Frage ging nicht hinaus")
+        tapID("jarvisMic")
+        XCTAssertTrue(has("Die Antwort wird vorgelesen, sobald sie da ist.", 4), "Hinweis nach dem Tipp fehlt")
+        XCTAssertFalse(id("jarvisStopSpeaking").exists, "es wird schon vorgelesen, der Test prüft das Warten nicht")
+        shot("jarvis-antwort-kommt-noch")
+        XCTAssertTrue(id("jarvisStopSpeaking").waitForExistence(timeout: 25), "die Antwort blieb nach dem Tipp stumm")
+    }
+
     func test36_JarvisOpensWebPageInSheet() {
         launchConnected()
         mainMenu("Jarvis fragen")

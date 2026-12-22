@@ -496,8 +496,8 @@ private final class TaskBox: @unchecked Sendable {
 /// Spielt erzeugten Ton ab (mono, 44,1 kHz) und meldet, wenn er zu Ende ist.
 @MainActor
 final class PCMPlayer {
-    private let engine = AVAudioEngine()
-    private let node = AVAudioPlayerNode()
+    private var engine = AVAudioEngine()
+    private var node = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: Double(VoiceModel.sampleRate), channels: 1)
     private var wired = false
     private var waiting: (id: Int, c: CheckedContinuation<Void, Never>)?
@@ -516,14 +516,15 @@ final class PCMPlayer {
             if let base = src.baseAddress { channel.update(from: base, count: pcm.count) }
         }
         buffer.frameLength = AVAudioFrameCount(pcm.count)
-        if !wired {
-            engine.attach(node)
-            engine.connect(node, to: engine.mainMixerNode, format: format)
-            wired = true
-        }
-        if !engine.isRunning {
-            engine.prepare()
-            try engine.start()
+        do { try startEngine(format) } catch {
+            // Am 22.12.2026 scheiterte der Start im Auto (Freisprechen) mit -50 bei jedem Satz, immer mit demselben
+            // Ausgabegerät. Einmal mit einem frischen versuchen; scheitert auch das, spricht die Apple-Stimme.
+            engine.stop()
+            engine = AVAudioEngine()
+            node = AVAudioPlayerNode()
+            wired = false
+            try startEngine(format)
+            AppLog.shared.log("info", "supertonic", "Tonausgabe neu eingerichtet (\(AudioFocus.route())) nach: \(error)", keep: true)
         }
         serial += 1
         let id = serial
@@ -548,6 +549,18 @@ final class PCMPlayer {
             node.play()
         }
         guardTask.cancel()
+    }
+
+    private func startEngine(_ format: AVAudioFormat) throws {
+        if !wired {
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: format)
+            wired = true
+        }
+        if !engine.isRunning {
+            engine.prepare()
+            try engine.start()
+        }
     }
 
     /// Außerhalb des Hauptthreads gebaut: Die Rückmeldung der Ausgabe kommt auf einem Audiothread.
