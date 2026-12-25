@@ -6,6 +6,7 @@ Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Ve
 
 **Behoben**
 - Jarvis-Feld: Der Pfeil „Ans Ende springen“ verschwand beim Antippen, auch wenn der Verlauf oben stehen blieb. Jetzt führt ein Tipp ganz ans Ende, auch wenn der Verlauf vom Wischen noch rollt und auch bei langem Verlauf. Der Pfeil verschwindet erst, wenn das Ende im Bild steht.
+- Wer selbst scrollt, wird nicht nach unten gezogen: Sobald der Finger den Verlauf zieht, endet der Sprung, und neue Nachrichten warten, bis Finger und Schwung ruhen.
 - Ändert sich die Höhe des Verlaufs, ohne dass eine Nachricht dazukommt (Bild geladen, Diktatzeile verschwindet), bleibt das Ende im Bild. Ganz langsames Hochscrollen zeigt jetzt auch den Pfeil.
 
 Hinweise:
