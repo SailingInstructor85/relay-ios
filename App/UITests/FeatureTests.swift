@@ -810,6 +810,30 @@ final class JarvisTests: RelayTestCase {
         }
     }
 
+    /// Wer gleich nach dem Sprung selbst wieder hochscrollt, bleibt dort: weder die Nachprüfung des Sprungs (vier Anläufe,
+    /// zusammen zwei Sekunden) noch neuer Inhalt am Ende noch die Tastatur ziehen den Verlauf nach unten (H-1304).
+    func test44_JarvisStaysWhereTheReaderScrolled() {
+        let turns = 20
+        openLongJarvis(turns)
+        flingUp()
+        XCTAssertTrue(id("jarvisJumpEnd").waitForExistence(timeout: 5), "Knopf fehlt nach dem Hochscrollen")
+        id("jarvisJumpEnd").tap()
+        flingUp()  // ohne zu warten
+        settle(4)
+        XCTAssertTrue(id("jarvisJumpEnd").exists, "der Verlauf wurde nach dem Hochscrollen ans Ende gezogen")
+        // Die letzte alte Antwort: Neues kommt darunter dazu, ihre Lage ändert sich nur, wenn der Verlauf rollt.
+        let last = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Schlusszeile \(turns)")).firstMatch
+        XCTAssertTrue(last.exists, "die letzte alte Antwort fehlt")
+        let before = last.frame.minY
+        typeInto("jarvisInput", "Frage beim Lesen")
+        tapID("jarvisSend")
+        XCTAssertTrue(hasSelectableText("Du hast gefragt: Frage beim Lesen", 20), "die neue Antwort fehlt")
+        settle(3)
+        XCTAssertTrue(id("jarvisJumpEnd").exists, "neuer Inhalt zog den Verlauf ans Ende")
+        XCTAssertEqual(last.frame.minY, before, accuracy: 4, "neuer Inhalt hat den Verlauf beim Lesen verschoben")
+        shot("jarvis-liest-oben-weiter")
+    }
+
     /// So viele Einträge wie auf Martins iPhone möglich sind (`JarvisHistory.cap`), Sprung im Schwung. XCUITest braucht
     /// hier für jede Abfrage der Liste zu lange, deshalb gelten die Zahlen des Scrollbereichs, die die App selbst ins
     /// Nutzungsprotokoll schreibt („Position von Ende“).

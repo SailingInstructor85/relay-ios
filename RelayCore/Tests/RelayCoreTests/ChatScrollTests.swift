@@ -112,6 +112,45 @@ final class ChatScrollTests: XCTestCase {
         XCTAssertTrue(s.showsJump)
     }
 
+    /// Greift der Finger in den Verlauf, bevor das Ende erreicht ist, gibt es keinen weiteren Anlauf, auch wenn er sich
+    /// noch kaum bewegt hat oder nach unten zieht (H-1304).
+    func testGrabbingStopsAllFurtherAttempts() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 200, content: 2000, viewport: 500)
+        s.jump()
+        s.moved(offset: 500, content: 2000, viewport: 500)
+        s.grabbed()
+        XCTAssertFalse(s.retryJump(), "ein weiterer Anlauf zieht den Verlauf unter dem Finger weg")
+        XCTAssertEqual(s.outcome, .cancelled)
+        XCTAssertFalse(s.follows)
+        XCTAssertTrue(s.showsJump)
+        s.moved(offset: 600, content: 2000, viewport: 500, byHand: true)
+        XCTAssertFalse(s.follows, "neuer Inhalt zöge den Verlauf mit")
+        s.moved(offset: 1490, content: 2000, viewport: 500, byHand: true)
+        XCTAssertTrue(s.follows)
+        // ohne laufenden Sprung ändert das Anfassen nichts
+        s.grabbed()
+        XCTAssertTrue(s.follows)
+        XCTAssertFalse(s.showsJump)
+    }
+
+    /// Wer gleich nach der Ankunft wieder hochscrollt, wird nicht zurückgeholt, und der Sprung gilt als gelungen.
+    func testScrollingUpRightAfterArrival() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 200, content: 2000, viewport: 500)
+        s.jump()
+        XCTAssertNil(s.outcome)
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.grabbed()
+        s.moved(offset: 1300, content: 2000, viewport: 500, byHand: true)
+        XCTAssertFalse(s.retryJump())
+        XCTAssertEqual(s.outcome, .reached)
+        XCTAssertFalse(s.follows)
+        XCTAssertTrue(s.showsJump)
+    }
+
     /// Bleibt der Verlauf trotz mehrerer Anläufe oben, endet der Sprung und der Knopf steht weiter da.
     func testJumpGivesUpAndKeepsButton() {
         var s = ChatScroll()
@@ -121,6 +160,7 @@ final class ChatScrollTests: XCTestCase {
         s.jump()
         for _ in 1..<ChatScroll.jumpAttempts { XCTAssertTrue(s.retryJump()) }
         XCTAssertFalse(s.retryJump())
+        XCTAssertEqual(s.outcome, .failed)
         XCTAssertFalse(s.follows)
         XCTAssertTrue(s.showsJump)
         // ein neuer Tipp beginnt von vorn

@@ -23,9 +23,20 @@ public struct ChatScroll: Equatable, Sendable {
     public private(set) var follows = true
     /// Der Knopf wurde getippt, das Ende ist noch nicht erreicht.
     public private(set) var jumping = false
+    /// Wie der letzte Sprung ausging; nil: noch keiner, oder er läuft.
+    public private(set) var outcome: JumpOutcome?
     private var attempts = 0
     private var lastOffset: Double?
     private var lastContent: Double?
+
+    public enum JumpOutcome: Equatable, Sendable {
+        /// Das Ende stand im Bild (auch wenn danach gleich wieder hochgescrollt wurde).
+        case reached
+        /// Der Finger griff in den Verlauf, bevor das Ende erreicht war.
+        case cancelled
+        /// Alle Anläufe verbraucht, der Verlauf steht noch oben.
+        case failed
+    }
 
     public init() {}
 
@@ -55,7 +66,7 @@ public struct ChatScroll: Equatable, Sendable {
         lastContent = content
         if Self.distance(offset: offset, content: content, viewport: viewport) <= Self.tolerance {
             follows = true
-            jumping = false
+            if jumping { endJump(.reached) }
             lastOffset = offset
             return
         }
@@ -65,7 +76,7 @@ public struct ChatScroll: Equatable, Sendable {
         } else if offset < last - 1 {
             if !jumping || byHand {
                 follows = false
-                jumping = false
+                if jumping { endJump(.cancelled) }
             }
             lastOffset = offset
         } else if offset >= last {
@@ -79,7 +90,21 @@ public struct ChatScroll: Equatable, Sendable {
     public mutating func jump() {
         follows = true
         jumping = true
+        outcome = nil
         attempts = 1
+    }
+
+    /// Der Finger beginnt, den Verlauf zu ziehen. Ein laufender Sprung endet sofort, gleich in welche Richtung es geht:
+    /// Kein weiterer Anlauf zieht den Verlauf unter dem Finger weg.
+    public mutating func grabbed() {
+        guard jumping else { return }
+        follows = false
+        endJump(.cancelled)
+    }
+
+    private mutating func endJump(_ o: JumpOutcome) {
+        jumping = false
+        outcome = o
     }
 
     /// Einen Moment nach einem Anlauf: true heißt noch einmal scrollen. Nach `jumpAttempts` Anläufen endet der Sprung,
@@ -90,8 +115,8 @@ public struct ChatScroll: Equatable, Sendable {
             attempts += 1
             return true
         }
-        jumping = false
         follows = false
+        endJump(.failed)
         return false
     }
 }

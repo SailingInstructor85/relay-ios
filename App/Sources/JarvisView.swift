@@ -192,7 +192,7 @@ struct JarvisView: View {
                     .background(GeometryReader { g in
                         Color.clear.onChange(of: g.frame(in: .named(Self.scrollSpace)), initial: true) { _, f in scrolled(f, proxy) }
                     })
-                    .background(ScrollViewFinder { scrollBox.view = $0 })
+                    .background(ScrollViewFinder(found: { scrollBox.view = $0 }, grabbed: { scrollBox.scroll.grabbed(); syncJump() }))
                 }
                 .coordinateSpace(name: Self.scrollSpace)
                 // Links in den Antworten: Dateien am PC öffnen die Vorschau, alles andere geht wie bisher ans System
@@ -446,10 +446,22 @@ struct JarvisView: View {
     /// dabei konnte der Verlauf weit nach oben springen (Martin, 27.11.2026).
     private func follow(_ proxy: ScrollViewProxy) {
         guard scrollBox.scroll.follows else { return }
-        DispatchQueue.main.async {
-            // inzwischen hochgescrollt, oder ein Sprung läuft: nicht dazwischenfunken
-            guard scrollBox.scroll.follows, !scrollBox.scroll.jumping else { return }
-            scrollToEnd(proxy, animated: false)
+        DispatchQueue.main.async { followNow(proxy) }
+    }
+
+    private func followNow(_ proxy: ScrollViewProxy) {
+        let box = scrollBox
+        // inzwischen hochgescrollt, oder ein Sprung läuft: nicht dazwischenfunken
+        guard box.scroll.follows, !box.scroll.jumping else { return }
+        guard box.userScrolls else { scrollToEnd(proxy, animated: false); return }
+        // Der Finger liegt auf dem Verlauf oder sein Schwung rollt aus: nicht wegziehen, wer sich gerade erst vom Ende
+        // löst. Danach nachholen, falls er noch am Ende steht.
+        guard !box.followWaits else { return }
+        box.followWaits = true
+        Task { @MainActor in
+            while box.userScrolls { try? await Task.sleep(for: .seconds(0.1)) }
+            box.followWaits = false
+            followNow(proxy)
         }
     }
 
@@ -484,14 +496,20 @@ struct JarvisView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.5))
             guard no == scrollBox.jumpNo else { return }
+            // Der Finger liegt auf dem Verlauf: abwarten, ob er zieht (dann endet der Sprung) oder loslässt
+            if scrollBox.scroll.jumping, scrollBox.view?.isTracking == true { checkJump(proxy, no); return }
             if scrollBox.scroll.retryJump() {
                 UsageRecorder.shared.record("jarvis", "ans ende: neuer anlauf", detail: scrollBox.place)
                 scrollToEnd(proxy, animated: false)
                 checkJump(proxy, no)
             } else {
                 syncJump()
-                UsageRecorder.shared.record("jarvis", scrollBox.scroll.follows ? "ans ende: erreicht" : "ans ende: nicht erreicht",
-                                            detail: scrollBox.place)
+                let result = switch scrollBox.scroll.outcome {
+                case .reached: "ans ende: erreicht"
+                case .cancelled: "ans ende: abgebrochen (finger)"
+                case .failed, nil: "ans ende: nicht erreicht"
+                }
+                UsageRecorder.shared.record("jarvis", result, detail: scrollBox.place)
             }
         }
     }
@@ -1188,6 +1206,11 @@ final class JarvisScrollBox {
     var jumpNo = 0
     /// Nur im UI-Test: Der Sprung im Schwung wurde schon ausgelöst.
     var testJumped = false
+    /// Neuer Inhalt kam, während der Nutzer selbst scrollte: Das Nachziehen ans Ende wartet schon.
+    var followWaits = false
+
+    /// Der Finger liegt auf dem Verlauf, oder sein Schwung rollt noch aus.
+    @MainActor var userScrolls: Bool { view.map { $0.isTracking || $0.isDecelerating } ?? false }
 
     /// Lage für das Nutzungsprotokoll, nur Zahlen: Position, Ende, Schwung.
     @MainActor var place: String {
@@ -1198,20 +1221,36 @@ final class JarvisScrollBox {
     }
 }
 
-/// Sucht den `UIScrollView`, in dem der Inhalt liegt. Unsichtbar, nimmt keine Berührungen an.
+/// Sucht den `UIScrollView`, in dem der Inhalt liegt, und meldet, wenn der Finger ihn zu ziehen beginnt. Unsichtbar,
+/// nimmt selbst keine Berührungen an.
 private struct ScrollViewFinder: UIViewRepresentable {
     let found: (UIScrollView) -> Void
+    let grabbed: () -> Void
 
     final class Probe: UIView {
         var found: ((UIScrollView) -> Void)?
+        var grabbed: (() -> Void)?
+        private weak var pan: UIPanGestureRecognizer?
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            pan?.removeTarget(self, action: #selector(panned(_:)))
+            pan = nil
             guard window != nil else { return }
             var v = superview
             while let x = v {
-                if let s = x as? UIScrollView { found?(s); return }
+                if let s = x as? UIScrollView {
+                    found?(s)
+                    pan = s.panGestureRecognizer
+                    s.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
+                    return
+                }
                 v = x.superview
             }
+        }
+
+        @objc private func panned(_ g: UIPanGestureRecognizer) {
+            if g.state == .began { grabbed?() }
         }
     }
 
@@ -1219,6 +1258,7 @@ private struct ScrollViewFinder: UIViewRepresentable {
         let p = Probe()
         p.isUserInteractionEnabled = false
         p.found = found
+        p.grabbed = grabbed
         return p
     }
 
