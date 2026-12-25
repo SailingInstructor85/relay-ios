@@ -756,7 +756,11 @@ final class JarvisTests: RelayTestCase {
     private func assertAtEnd(_ turns: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let last = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Schlusszeile \(turns)")).firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 15), "\(what): die letzte Antwort fehlt im Verlauf", file: file, line: line)
-        let gap = jarvisPane().maxY - last.frame.maxY
+        // Ab 4 Uhr steht unter der letzten Antwort noch „Die nächste Frage beginnt ein neues Gespräch.“ (Lauf 51716790537
+        // ging über 4:00 Uhr): Dann ist diese Zeile das Ende.
+        let next = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "beginnt ein neues Gespräch")).firstMatch
+        let bottom = next.exists ? max(next.frame.maxY, last.frame.maxY) : last.frame.maxY
+        let gap = jarvisPane().maxY - bottom
         XCTAssertTrue(gap > -4 && gap < 90, "\(what): Der Verlauf steht nicht am Ende, Abstand \(gap)", file: file, line: line)
         XCTAssertFalse(id("jarvisJumpEnd").exists, "\(what): Der Knopf „Ans Ende springen“ steht noch da", file: file, line: line)
     }
@@ -841,17 +845,24 @@ final class JarvisTests: RelayTestCase {
         launchConnected(extraEnv: ["RELAY_UI_JARVIS_TURNS": "200", "RELAY_UI_JARVIS_JUMP": "0.3"])
         mainMenu("Jarvis fragen")
         settle(15)
-        flingUp()
-        settle(6)
-        shot("jarvis-voll-am-ende")
         func places(_ action: String) -> [[String]] {
             rpcLog().filter { ($0["method"] as? String) == "usage_put" }
                 .flatMap { (($0["params"] as? [String: Any])?["items"] as? [[String: Any]]) ?? [] }
                 .filter { ($0["action"] as? String) == action }
                 .map { (($0["detail"] as? String) ?? "").components(separatedBy: CharacterSet(charactersIn: " ,")).filter { !$0.isEmpty } }
         }
-        let end = Date().addingTimeInterval(90)  // die App schickt das Nutzungsprotokoll jede Minute
-        while places("ans ende: erreicht").isEmpty && places("ans ende: nicht erreicht").isEmpty && Date() < end { settle(1) }
+        for n in 1...3 {
+            flingUp()
+            settle(6)
+            shot("jarvis-voll-am-ende")
+            let end = Date().addingTimeInterval(90)  // die App schickt das Nutzungsprotokoll jede Minute
+            while places("ans ende: erreicht").isEmpty && places("ans ende: nicht erreicht").isEmpty && Date() < end { settle(1) }
+            if !places("ans ende gesprungen").isEmpty { break }
+            // Kein Sprung. Steht der Knopf da, hat der Wischer gescrollt und der Sprung blieb aus: ein Fehler. Sonst griff
+            // der Wischer auf einem überlasteten Rechner nicht (Lauf 51716790537), dann noch einmal.
+            XCTAssertFalse(id("jarvisJumpEnd").exists, "hochgescrollt, aber der Sprung im Schwung blieb aus")
+            notes.append("test43: Wischer \(n) hat nicht gegriffen")
+        }
         let start = places("ans ende gesprungen"), done = places("ans ende: erreicht")
         XCTAssertEqual(start.count, 1, "der Sprung wurde nicht genau einmal ausgelöst: \(start)")
         XCTAssertEqual(done.count, 1, "das Ende wurde nicht erreicht, gestartet bei \(start)")
@@ -861,7 +872,8 @@ final class JarvisTests: RelayTestCase {
         XCTAssertEqual(s.last, "schwung", "der Schwung war beim Sprung schon vorbei: \(s)")
         XCTAssertGreaterThan(to, 50_000, "der Verlauf ist nicht lang: \(s)")
         XCTAssertGreaterThan(to - from, 100, "der Verlauf war gar nicht hochgescrollt: \(s)")
-        XCTAssertEqual(d[0], d[2], "der Verlauf steht nicht genau am Ende: \(d)")
+        // auf den Punkt genau: UIKit rundet die Position auf ganze Pixel, abgeschnitten kann das eins ausmachen
+        XCTAssertLessThanOrEqual(abs((Int(d[0]) ?? 0) - (Int(d[2]) ?? .max)), 1, "der Verlauf steht nicht genau am Ende: \(d)")
         XCTAssertFalse(d.contains("schwung"), "der Schwung läuft nach dem Sprung noch: \(d)")
     }
 
