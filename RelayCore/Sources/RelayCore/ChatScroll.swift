@@ -6,6 +6,8 @@ import Foundation
 /// mit `moved`; ob gefolgt wird, hängt allein an der Bewegungsrichtung:
 /// - Wächst der Inhalt unten (neue Zeile, Antwort läuft ein), ändert sich die Position nicht: Es wird weiter gefolgt.
 /// - Geht die Position nach oben und das Ende ist weiter weg als `tolerance`, hat der Nutzer hochgescrollt.
+/// - Schrumpft der Inhalt (Diktatzeile weg, Bild neu gesetzt), schiebt der Scrollbereich die Position selbst nach
+///   oben: Das ist kein Hochscrollen, es wird weiter gefolgt.
 /// - Steht das Ende wieder im Bild (von Hand oder über den Knopf), wird wieder gefolgt.
 public struct ChatScroll: Equatable, Sendable {
     /// So nah am Ende (in Punkten) gilt der Verlauf als „unten“: Ein paar Punkte Spiel fängt Nachfedern und
@@ -23,6 +25,7 @@ public struct ChatScroll: Equatable, Sendable {
     public private(set) var jumping = false
     private var attempts = 0
     private var lastOffset: Double?
+    private var lastContent: Double?
 
     public init() {}
 
@@ -36,12 +39,20 @@ public struct ChatScroll: Equatable, Sendable {
         max(0, content - offset - viewport)
     }
 
+    /// Position, an der das Ende des Inhalts am unteren Rand steht. `insetTop`/`insetBottom`: Ränder des Scrollbereichs.
+    /// Passt der Inhalt ganz hinein, ist das der Anfang.
+    public static func endOffset(content: Double, viewport: Double, insetTop: Double = 0, insetBottom: Double = 0) -> Double {
+        max(-insetTop, content - viewport + insetBottom)
+    }
+
     /// Eine Bewegung oder Größenänderung. `offset`: wie weit der Inhalt nach oben herausgeschoben ist, `content`:
     /// Höhe des ganzen Inhalts, `viewport`: Höhe des sichtbaren Ausschnitts. Ohne Ausschnitt (noch kein Layout)
     /// geschieht nichts. `byHand`: Der Finger zieht gerade. Nur das bricht einen laufenden Sprung ab, der ausrollende
     /// Schwung von vorher nicht.
     public mutating func moved(offset: Double, content: Double, viewport: Double, byHand: Bool = false) {
         guard viewport > 0 else { return }
+        let shrunk = lastContent.map { content < $0 - 0.5 } ?? false
+        lastContent = content
         if Self.distance(offset: offset, content: content, viewport: viewport) <= Self.tolerance {
             follows = true
             jumping = false
@@ -49,7 +60,9 @@ public struct ChatScroll: Equatable, Sendable {
             return
         }
         guard let last = lastOffset else { lastOffset = offset; return }
-        if offset < last - 1 {
+        if shrunk && !byHand && follows {
+            lastOffset = offset
+        } else if offset < last - 1 {
             if !jumping || byHand {
                 follows = false
                 jumping = false

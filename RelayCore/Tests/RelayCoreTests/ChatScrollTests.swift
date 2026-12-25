@@ -155,6 +155,30 @@ final class ChatScrollTests: XCTestCase {
         XCTAssertTrue(s.showsJump)
     }
 
+    /// Der Inhalt schrumpft (Diktatzeile verschwindet, Text wird neu gesetzt): Der Scrollbereich rutscht dabei von selbst
+    /// nach oben. Das ist kein Hochscrollen, auch wenn der Inhalt gleich danach wieder wächst.
+    func testShrinkingContentKeepsFollowing() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 1200, content: 1800, viewport: 500)
+        XCTAssertTrue(s.follows)
+        s.moved(offset: 1200, content: 2100, viewport: 500)
+        XCTAssertTrue(s.follows)
+        XCTAssertFalse(s.showsJump)
+        // zieht der Finger dabei nach oben, zählt es als Hochscrollen
+        s.moved(offset: 1000, content: 2050, viewport: 500, byHand: true)
+        XCTAssertFalse(s.follows)
+        // wer hochgescrollt hat, bleibt es auch, wenn der Inhalt schrumpft
+        s.moved(offset: 900, content: 1900, viewport: 500)
+        XCTAssertTrue(s.showsJump)
+    }
+
+    func testEndOffset() {
+        XCTAssertEqual(ChatScroll.endOffset(content: 2000, viewport: 500), 1500)
+        XCTAssertEqual(ChatScroll.endOffset(content: 2000, viewport: 500, insetTop: 10, insetBottom: 34), 1534)
+        XCTAssertEqual(ChatScroll.endOffset(content: 300, viewport: 500, insetTop: 10), -10)
+    }
+
     /// Die Tastatur geht auf: Der Ausschnitt wird kleiner, die Position bleibt. Kein Hochscrollen.
     func testKeyboardOpeningKeepsFollowing() {
         var s = ChatScroll()

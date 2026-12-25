@@ -190,8 +190,9 @@ struct JarvisView: View {
                     }.padding(.vertical)
                     // Lage und Höhe des Inhalts im Scrollbereich: daraus ergibt sich, ob hochgescrollt ist
                     .background(GeometryReader { g in
-                        Color.clear.onChange(of: g.frame(in: .named(Self.scrollSpace)), initial: true) { _, f in scrolled(f) }
+                        Color.clear.onChange(of: g.frame(in: .named(Self.scrollSpace)), initial: true) { _, f in scrolled(f, proxy) }
                     })
+                    .background(ScrollViewFinder { scrollBox.view = $0 })
                 }
                 .coordinateSpace(name: Self.scrollSpace)
                 // Links in den Antworten: Dateien am PC öffnen die Vorschau, alles andere geht wie bisher ans System
@@ -417,8 +418,25 @@ struct JarvisView: View {
     // MARK: Ende des Verlaufs
 
     /// Der Inhalt hat sich im Scrollbereich bewegt oder seine Höhe geändert.
-    private func scrolled(_ f: CGRect) {
-        scrollBox.scroll.moved(offset: Double(-f.minY), content: Double(f.height), viewport: scrollBox.viewport)
+    private func scrolled(_ f: CGRect, _ proxy: ScrollViewProxy) {
+        let box = scrollBox
+        let resized = abs(Double(f.height) - box.content) > 0.5
+        box.content = Double(f.height)
+        let followed = box.scroll.follows
+        box.scroll.moved(offset: Double(-f.minY), content: box.content, viewport: box.viewport,
+                         byHand: box.view?.isTracking == true)
+        if followed, !box.scroll.follows, let v = box.view, !v.isTracking, !v.isDragging, !v.isDecelerating {
+            // ohne Finger und ohne Schwung nach oben: Tipp auf die Statusleiste, VoiceOver oder ein Hochspringen von selbst
+            UsageRecorder.shared.record("jarvis", "verlauf ohne finger nach oben", detail: box.place)
+        }
+        syncJump()
+        // Der Inhalt ist gewachsen oder geschrumpft (Bild geladen, Karte, Text neu gesetzt), ohne dass eine Zeile dazukam:
+        // am Ende bleiben, solange dem Ende gefolgt wird. Ein laufender Sprung prüft selbst nach.
+        if resized, !box.scroll.jumping { follow(proxy) }
+        testJump(proxy)
+    }
+
+    private func syncJump() {
         let show = scrollBox.scroll.showsJump
         if show != showJump { showJump = show }
     }
@@ -428,15 +446,71 @@ struct JarvisView: View {
     /// dabei konnte der Verlauf weit nach oben springen (Martin, 27.11.2026).
     private func follow(_ proxy: ScrollViewProxy) {
         guard scrollBox.scroll.follows else { return }
-        DispatchQueue.main.async { proxy.scrollTo(Self.endID, anchor: .bottom) }
+        DispatchQueue.main.async {
+            // inzwischen hochgescrollt, oder ein Sprung läuft: nicht dazwischenfunken
+            guard scrollBox.scroll.follows, !scrollBox.scroll.jumping else { return }
+            scrollToEnd(proxy, animated: false)
+        }
+    }
+
+    /// Setzt den Verlauf ans Ende. Direkt am Scrollbereich von UIKit: Das hält zuerst einen ausrollenden Schwung an, und
+    /// das Ziel ergibt sich aus der gesetzten Höhe des Inhalts. `proxy.scrollTo` ist nur der Ersatz, falls der
+    /// Scrollbereich nicht gefunden wurde.
+    private func scrollToEnd(_ proxy: ScrollViewProxy, animated: Bool) {
+        guard let v = scrollBox.view, v.window != nil else {
+            if animated { withAnimation { proxy.scrollTo(Self.endID, anchor: .bottom) } } else { proxy.scrollTo(Self.endID, anchor: .bottom) }
+            return
+        }
+        v.layoutIfNeeded()
+        let y = ChatScroll.endOffset(content: Double(v.contentSize.height), viewport: Double(v.bounds.height),
+                                     insetTop: Double(v.adjustedContentInset.top), insetBottom: Double(v.adjustedContentInset.bottom))
+        if v.isDecelerating { v.setContentOffset(v.contentOffset, animated: false) }
+        guard abs(Double(v.contentOffset.y) - y) > 0.5 else { return }
+        v.setContentOffset(CGPoint(x: v.contentOffset.x, y: y), animated: animated)
+    }
+
+    /// Tipp auf „Ans Ende springen“: scrollen und nachprüfen. Der Knopf bleibt, bis das Ende im Bild steht (`ChatScroll`).
+    private func jumpToEnd(_ proxy: ScrollViewProxy) {
+        UsageRecorder.shared.record("jarvis", "ans ende gesprungen", detail: scrollBox.place)
+        scrollBox.scroll.jump()
+        scrollBox.jumpNo += 1
+        scrollToEnd(proxy, animated: true)
+        checkJump(proxy, scrollBox.jumpNo)
+    }
+
+    /// Steht der Verlauf nach einem Anlauf noch nicht am Ende, geht es ohne Animation noch einmal dorthin. Ein neuer Tipp
+    /// (`no`) löst die Prüfung des vorigen ab. Was herauskam, steht im Nutzungsprotokoll.
+    private func checkJump(_ proxy: ScrollViewProxy, _ no: Int) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.5))
+            guard no == scrollBox.jumpNo else { return }
+            if scrollBox.scroll.retryJump() {
+                UsageRecorder.shared.record("jarvis", "ans ende: neuer anlauf", detail: scrollBox.place)
+                scrollToEnd(proxy, animated: false)
+                checkJump(proxy, no)
+            } else {
+                syncJump()
+                UsageRecorder.shared.record("jarvis", scrollBox.scroll.follows ? "ans ende: erreicht" : "ans ende: nicht erreicht",
+                                            detail: scrollBox.place)
+            }
+        }
+    }
+
+    /// Nur im UI-Test (`UITestMode.jarvisJumpDelay`): springt wie ein Tipp auf den Knopf, während der Schwung vom
+    /// Wischen noch ausrollt. XCUITest wartet vor jedem Tipp, bis die App ruht, und trifft den Schwung deshalb nicht.
+    private func testJump(_ proxy: ScrollViewProxy) {
+        guard let delay = UITestMode.jarvisJumpDelay, !scrollBox.testJumped, showJump, scrollBox.view?.isDecelerating == true else { return }
+        scrollBox.testJumped = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            // Schwung schon vorbei: nicht springen, der Test scheitert dann, statt etwas anderes zu prüfen
+            if scrollBox.view?.isDecelerating == true { jumpToEnd(proxy) }
+        }
     }
 
     private func jumpButton(_ proxy: ScrollViewProxy) -> some View {
         Button {
-            scrollBox.scroll.jump()
-            showJump = false
-            UsageRecorder.shared.record("jarvis", "ans ende gesprungen")
-            withAnimation { proxy.scrollTo(Self.endID, anchor: .bottom) }
+            jumpToEnd(proxy)
         } label: {
             Image(systemName: "arrow.down").font(.headline)
                 .foregroundStyle(RelayColor.onSurfaceVariant)
@@ -1107,6 +1181,48 @@ final class JarvisInbox: ObservableObject {
 final class JarvisScrollBox {
     var scroll = ChatScroll()
     var viewport = 0.0
+    var content = 0.0
+    /// Der Scrollbereich von UIKit hinter dem SwiftUI-`ScrollView` (`ScrollViewFinder`).
+    weak var view: UIScrollView?
+    /// Zählt die Tipps auf „Ans Ende springen“: Nur der neueste wird nachgeprüft.
+    var jumpNo = 0
+    /// Nur im UI-Test: Der Sprung im Schwung wurde schon ausgelöst.
+    var testJumped = false
+
+    /// Lage für das Nutzungsprotokoll, nur Zahlen: Position, Ende, Schwung.
+    @MainActor var place: String {
+        guard let v = view else { return "kein scrollbereich" }
+        let end = ChatScroll.endOffset(content: Double(v.contentSize.height), viewport: Double(v.bounds.height),
+                                       insetTop: Double(v.adjustedContentInset.top), insetBottom: Double(v.adjustedContentInset.bottom))
+        return "\(Int(v.contentOffset.y)) von \(Int(end))" + (v.isDecelerating ? ", schwung" : "")
+    }
+}
+
+/// Sucht den `UIScrollView`, in dem der Inhalt liegt. Unsichtbar, nimmt keine Berührungen an.
+private struct ScrollViewFinder: UIViewRepresentable {
+    let found: (UIScrollView) -> Void
+
+    final class Probe: UIView {
+        var found: ((UIScrollView) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var v = superview
+            while let x = v {
+                if let s = x as? UIScrollView { found?(s); return }
+                v = x.superview
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let p = Probe()
+        p.isUserInteractionEnabled = false
+        p.found = found
+        return p
+    }
+
+    func updateUIView(_ v: Probe, context: Context) {}
 }
 
 /// A mutable flag shared with progress callbacks (main actor only).

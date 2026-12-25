@@ -736,6 +736,97 @@ final class JarvisTests: RelayTestCase {
         shot("jarvis-wieder-am-ende")
     }
 
+    /// Der Verlauf des Jarvis-Felds: der höchste Scrollbereich (siehe test31).
+    private func jarvisPane() -> XCUIElement {
+        app.scrollViews.allElementsBoundByIndex.max { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
+    }
+
+    /// Steht das Ende des Verlaufs im Bild? Die letzte Antwort endet mit „Schlusszeile n“ (RELAY_UI_JARVIS_TURNS): Ihre
+    /// Unterkante muss knapp über der Unterkante des Verlaufs liegen, nicht bloß irgendwo im Bild.
+    private func assertAtEnd(_ turns: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        let last = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Schlusszeile \(turns)")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 15), "\(what): die letzte Antwort fehlt im Verlauf", file: file, line: line)
+        let gap = jarvisPane().frame.maxY - last.frame.maxY
+        XCTAssertTrue(gap > -4 && gap < 90, "\(what): Der Verlauf steht nicht am Ende, Abstand \(gap)", file: file, line: line)
+        XCTAssertFalse(id("jarvisJumpEnd").exists, "\(what): Der Knopf „Ans Ende springen“ steht noch da", file: file, line: line)
+    }
+
+    private func openLongJarvis(_ turns: Int, _ extra: [String: String] = [:]) {
+        launchConnected(extraEnv: ["RELAY_UI_JARVIS_TURNS": String(turns)].merging(extra) { $1 })
+        mainMenu("Jarvis fragen")
+        XCTAssertTrue(id("jarvisInput").waitForExistence(timeout: 30), "Jarvis nicht geöffnet")
+        settle(2)
+        assertAtEnd(turns, "nach dem Öffnen")
+    }
+
+    private func jumpButtonGone(_ timeout: TimeInterval) -> Bool {
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: id("jarvisJumpEnd"))
+        return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
+    }
+
+    /// Langer Verlauf, weit hochgescrollt: Ein einziger Tipp auf den Pfeil führt ganz ans Ende (H-1304).
+    func test40_JarvisJumpToEndLongHistory() {
+        let turns = 150
+        openLongJarvis(turns)
+        for _ in 0..<4 { jarvisPane().swipeDown(velocity: .fast) }
+        XCTAssertTrue(id("jarvisJumpEnd").waitForExistence(timeout: 5), "Knopf fehlt nach dem Hochscrollen")
+        shot("jarvis-lang-hochgescrollt")
+        id("jarvisJumpEnd").tap()  // genau einmal
+        XCTAssertTrue(jumpButtonGone(6), "ein Tipp führte nicht ans Ende")
+        settle(1)
+        assertAtEnd(turns, "nach einem Tipp")
+        settle(3)
+        assertAtEnd(turns, "drei Sekunden später")
+        shot("jarvis-lang-am-ende")
+    }
+
+    /// Sprung, während der Schwung vom Hochwischen noch ausrollt, früh und spät. Die App löst ihn selbst aus
+    /// (RELAY_UI_JARVIS_JUMP), der Test tippt nie: Bleibt der Verlauf oben, bleibt der Knopf stehen und der Test scheitert.
+    func test41_JarvisJumpWhileDecelerating() {
+        let turns = 40
+        for delay in ["0.05", "0.8"] {
+            openLongJarvis(turns, ["RELAY_UI_JARVIS_JUMP": delay])
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            from.press(forDuration: 0.02, thenDragTo: to, withVelocity: 2500, thenHoldForDuration: 0)
+            XCTAssertTrue(jumpButtonGone(8), "Sprung \(delay) s nach Beginn des Ausrollens kam nicht am Ende an")
+            settle(1)
+            assertAtEnd(turns, "Sprung im Schwung (\(delay) s)")
+            // der Sprung lief wirklich: ohne ihn stünde der Knopf nach demselben Wischer da
+            from.press(forDuration: 0.02, thenDragTo: to, withVelocity: 2500, thenHoldForDuration: 0)
+            XCTAssertTrue(id("jarvisJumpEnd").waitForExistence(timeout: 5), "Gegenprobe: Der Wischer scrollt gar nicht hoch")
+            settle(3)
+            XCTAssertTrue(id("jarvisJumpEnd").exists, "Gegenprobe: Der Verlauf ging ohne Sprung ans Ende")
+            app.terminate()
+        }
+    }
+
+    /// Der Verlauf springt nicht von selbst hoch: Senden, Antwort mit Bild und Dateimarken, die später größer werden,
+    /// Tastatur auf und zu, Rückkehr aus dem Hintergrund. Hochgescrollt wird nie, also darf der Knopf nie erscheinen.
+    func test42_JarvisStaysAtEnd() {
+        openLongJarvis(40)
+        func end(_ what: String) {
+            XCTAssertFalse(id("jarvisJumpEnd").exists, "\(what): Der Verlauf ist von selbst hochgesprungen")
+        }
+        for q in ["Zeig mir das Diagramm", "Und jetzt ohne Bild"] {
+            typeInto("jarvisInput", q)
+            tapID("jarvisSend")
+            end("nach dem Senden")
+            settle(8)
+            end("nach der Antwort")
+            shot("jarvis-bleibt-am-ende")
+        }
+        if id("hideKeyboard").exists { id("hideKeyboard").tap(); settle(2) }
+        end("Tastatur zu")
+        XCUIDevice.shared.press(.home); settle(3); app.activate(); settle(4)
+        end("nach dem Hintergrund")
+        let answer = app.textViews.matching(NSPredicate(format: "value CONTAINS[c] %@", "Und jetzt ohne Bild")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 5), "die letzte Antwort fehlt")
+        let pane = jarvisPane().frame
+        XCTAssertTrue(answer.frame.minY > pane.minY && answer.frame.maxY < pane.maxY + 4, "die letzte Antwort steht nicht im Bild: \(answer.frame), Verlauf \(pane)")
+        shot("jarvis-nach-hintergrund")
+    }
+
     /// Tastatur im Jarvis-Feld und auf „Heute“ (Martin, 06.12.2026): Bei offener Tastatur steht der Knopf „Tastatur
     /// ausblenden“ über der Eingabe, verdeckt weder Senden noch Mikrofon und schließt sie mit einem Tipp, der Text
     /// bleibt. Beim Verlassen des Jarvis-Felds geht die Tastatur von selbst zu (vorher blieb sie im Hauptmenü stehen).
