@@ -76,12 +76,83 @@ final class ChatScrollTests: XCTestCase {
         s.moved(offset: 200, content: 2000, viewport: 500)
         XCTAssertTrue(s.showsJump)
         s.jump()
-        XCTAssertFalse(s.showsJump)
+        XCTAssertTrue(s.follows)
         s.moved(offset: 600, content: 2000, viewport: 500)
         s.moved(offset: 1100, content: 2000, viewport: 500)
         XCTAssertTrue(s.follows)
         s.moved(offset: 1500, content: 2000, viewport: 500)
         XCTAssertTrue(s.follows)
+    }
+
+    /// Kommt der Verlauf nach dem Tippen nicht von der Stelle, bleibt der Knopf stehen (H-1304).
+    func testJumpKeepsButtonUntilEndIsReached() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 200, content: 2000, viewport: 500)
+        s.jump()
+        XCTAssertTrue(s.showsJump, "der Knopf verschwindet, bevor das Ende erreicht ist")
+        s.moved(offset: 900, content: 2000, viewport: 500)
+        XCTAssertTrue(s.showsJump)
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        XCTAssertFalse(s.showsJump)
+    }
+
+    /// Der Schwung vom Hochscrollen läuft beim Tippen noch aus: Das bricht den Sprung nicht ab, der Finger schon.
+    func testOnlyTheFingerCancelsAJump() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 800, content: 2000, viewport: 500)
+        s.jump()
+        s.moved(offset: 700, content: 2000, viewport: 500)
+        XCTAssertTrue(s.jumping)
+        XCTAssertTrue(s.follows)
+        s.moved(offset: 600, content: 2000, viewport: 500, byHand: true)
+        XCTAssertFalse(s.jumping)
+        XCTAssertFalse(s.follows)
+        XCTAssertTrue(s.showsJump)
+    }
+
+    /// Bleibt der Verlauf trotz mehrerer Anläufe oben, endet der Sprung und der Knopf steht weiter da.
+    func testJumpGivesUpAndKeepsButton() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 200, content: 2000, viewport: 500)
+        XCTAssertFalse(s.retryJump(), "ohne Tipp gibt es nichts zu wiederholen")
+        s.jump()
+        for _ in 1..<ChatScroll.jumpAttempts { XCTAssertTrue(s.retryJump()) }
+        XCTAssertFalse(s.retryJump())
+        XCTAssertFalse(s.follows)
+        XCTAssertTrue(s.showsJump)
+        // ein neuer Tipp beginnt von vorn
+        s.jump()
+        XCTAssertTrue(s.retryJump())
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        XCTAssertFalse(s.retryJump(), "am Ende ist der Sprung fertig")
+        XCTAssertFalse(s.showsJump)
+    }
+
+    /// Während des Sprungs läuft eine Antwort ein: Das Ende rückt weg, der Sprung gilt weiter bis zum neuen Ende.
+    func testContentGrowsDuringJump() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        s.moved(offset: 200, content: 2000, viewport: 500)
+        s.jump()
+        s.moved(offset: 1500, content: 2400, viewport: 500)
+        XCTAssertTrue(s.jumping)
+        XCTAssertTrue(s.retryJump())
+        s.moved(offset: 1900, content: 2400, viewport: 500)
+        XCTAssertFalse(s.showsJump)
+        XCTAssertTrue(s.follows)
+    }
+
+    /// Langsames Hochrollen, je Bild weniger als ein Punkt (120 Bilder je Sekunde, ausrollender Schwung): auch das ist
+    /// Hochscrollen (H-1304).
+    func testSlowUpwardDriftStopsFollowing() {
+        var s = ChatScroll()
+        s.moved(offset: 1500, content: 2000, viewport: 500)
+        for i in 1...200 { s.moved(offset: 1500 - Double(i) * 0.5, content: 2000, viewport: 500) }
+        XCTAssertFalse(s.follows)
+        XCTAssertTrue(s.showsJump)
     }
 
     /// Die Tastatur geht auf: Der Ausschnitt wird kleiner, die Position bleibt. Kein Hochscrollen.

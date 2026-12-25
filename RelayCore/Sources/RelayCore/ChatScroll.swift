@@ -14,14 +14,21 @@ public struct ChatScroll: Equatable, Sendable {
     /// Beschriftung des Knopfs für VoiceOver.
     public static let jumpLabel = "Ans Ende springen"
 
+    /// So viele Anläufe nimmt ein Tipp auf den Knopf, bis der Verlauf am Ende steht.
+    public static let jumpAttempts = 4
+
     /// true: Bei neuem Inhalt scrollt die Ansicht ans Ende.
     public private(set) var follows = true
+    /// Der Knopf wurde getippt, das Ende ist noch nicht erreicht.
+    public private(set) var jumping = false
+    private var attempts = 0
     private var lastOffset: Double?
 
     public init() {}
 
-    /// Der Knopf „Ans Ende springen“ ist nur zu sehen, wenn hochgescrollt ist.
-    public var showsJump: Bool { !follows }
+    /// Der Knopf „Ans Ende springen“ ist zu sehen, solange hochgescrollt ist, nach dem Tippen also, bis das Ende
+    /// wirklich im Bild steht. Kommt der Verlauf nicht an, bleibt der Knopf stehen.
+    public var showsJump: Bool { !follows || jumping }
 
     /// Abstand des sichtbaren Ausschnitts vom Ende des Inhalts (0 = ganz unten, auch wenn der Inhalt kürzer ist
     /// als der Ausschnitt).
@@ -31,17 +38,47 @@ public struct ChatScroll: Equatable, Sendable {
 
     /// Eine Bewegung oder Größenänderung. `offset`: wie weit der Inhalt nach oben herausgeschoben ist, `content`:
     /// Höhe des ganzen Inhalts, `viewport`: Höhe des sichtbaren Ausschnitts. Ohne Ausschnitt (noch kein Layout)
-    /// geschieht nichts.
-    public mutating func moved(offset: Double, content: Double, viewport: Double) {
+    /// geschieht nichts. `byHand`: Der Finger zieht gerade. Nur das bricht einen laufenden Sprung ab, der ausrollende
+    /// Schwung von vorher nicht.
+    public mutating func moved(offset: Double, content: Double, viewport: Double, byHand: Bool = false) {
         guard viewport > 0 else { return }
-        defer { lastOffset = offset }
         if Self.distance(offset: offset, content: content, viewport: viewport) <= Self.tolerance {
             follows = true
-        } else if let last = lastOffset, offset < last - 1 {
-            follows = false
+            jumping = false
+            lastOffset = offset
+            return
         }
+        guard let last = lastOffset else { lastOffset = offset; return }
+        if offset < last - 1 {
+            if !jumping || byHand {
+                follows = false
+                jumping = false
+            }
+            lastOffset = offset
+        } else if offset >= last {
+            lastOffset = offset
+        }
+        // Weniger als ein Punkt nach oben: `lastOffset` bleibt stehen, damit sich langsames Rollen aufsummiert (bei
+        // 120 Bildern je Sekunde ist ein Schritt oft kleiner als ein Punkt).
     }
 
-    /// Der Knopf wurde getippt: wieder folgen, die Ansicht scrollt ans Ende.
-    public mutating func jump() { follows = true }
+    /// Der Knopf wurde getippt: Die Ansicht scrollt ans Ende. Der Knopf bleibt, bis es erreicht ist.
+    public mutating func jump() {
+        follows = true
+        jumping = true
+        attempts = 1
+    }
+
+    /// Einen Moment nach einem Anlauf: true heißt noch einmal scrollen. Nach `jumpAttempts` Anläufen endet der Sprung,
+    /// der Verlauf gilt wieder als hochgescrollt und der Knopf steht für den nächsten Tipp bereit.
+    public mutating func retryJump() -> Bool {
+        guard jumping else { return false }
+        if attempts < Self.jumpAttempts {
+            attempts += 1
+            return true
+        }
+        jumping = false
+        follows = false
+        return false
+    }
 }
