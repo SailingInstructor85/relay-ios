@@ -736,9 +736,19 @@ final class JarvisTests: RelayTestCase {
         shot("jarvis-wieder-am-ende")
     }
 
-    /// Der Verlauf des Jarvis-Felds: der höchste Scrollbereich (siehe test31).
-    private func jarvisPane() -> XCUIElement {
-        app.scrollViews.allElementsBoundByIndex.max { $0.frame.height < $1.frame.height } ?? app.scrollViews.firstMatch
+    /// Lage des Verlaufs im Jarvis-Feld bei geschlossener Tastatur. Nicht über alle Scrollbereiche wie in test31: Jeder
+    /// Codeblock ist einer, und bei langem Verlauf kostet jede einzelne Abfrage Sekunden (Lauf 51708336426).
+    private func jarvisPane(file: StaticString = #filePath, line: UInt = #line) -> CGRect {
+        let f = app.scrollViews.firstMatch.frame
+        XCTAssertGreaterThan(f.height, 400, "der erste Scrollbereich ist nicht der Verlauf: \(f)", file: file, line: line)
+        return f
+    }
+
+    /// Ein schneller Wischer nach unten im Verlauf, ohne ein Element zu suchen.
+    private func flingUp() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            .press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)),
+                   withVelocity: 2500, thenHoldForDuration: 0)
     }
 
     /// Steht das Ende des Verlaufs im Bild? Die letzte Antwort endet mit „Schlusszeile n“ (RELAY_UI_JARVIS_TURNS): Ihre
@@ -746,7 +756,7 @@ final class JarvisTests: RelayTestCase {
     private func assertAtEnd(_ turns: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let last = app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Schlusszeile \(turns)")).firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 15), "\(what): die letzte Antwort fehlt im Verlauf", file: file, line: line)
-        let gap = jarvisPane().frame.maxY - last.frame.maxY
+        let gap = jarvisPane().maxY - last.frame.maxY
         XCTAssertTrue(gap > -4 && gap < 90, "\(what): Der Verlauf steht nicht am Ende, Abstand \(gap)", file: file, line: line)
         XCTAssertFalse(id("jarvisJumpEnd").exists, "\(what): Der Knopf „Ans Ende springen“ steht noch da", file: file, line: line)
     }
@@ -764,15 +774,16 @@ final class JarvisTests: RelayTestCase {
         return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
     }
 
-    /// Langer Verlauf, weit hochgescrollt: Ein einziger Tipp auf den Pfeil führt ganz ans Ende (H-1304).
+    /// Langer Verlauf (rund 100 Bildschirme), weit hochgescrollt: Ein einziger Tipp auf den Pfeil führt ganz ans Ende
+    /// (H-1304).
     func test40_JarvisJumpToEndLongHistory() {
-        let turns = 150
-        openLongJarvis(turns)
-        for _ in 0..<4 { jarvisPane().swipeDown(velocity: .fast) }
+        let turns = 30
+        openLongJarvis(turns, ["RELAY_UI_JARVIS_SENTENCES": "40"])
+        for _ in 0..<6 { flingUp() }
         XCTAssertTrue(id("jarvisJumpEnd").waitForExistence(timeout: 5), "Knopf fehlt nach dem Hochscrollen")
         shot("jarvis-lang-hochgescrollt")
         id("jarvisJumpEnd").tap()  // genau einmal
-        XCTAssertTrue(jumpButtonGone(6), "ein Tipp führte nicht ans Ende")
+        XCTAssertTrue(jumpButtonGone(12), "ein Tipp führte nicht ans Ende")
         settle(1)
         assertAtEnd(turns, "nach einem Tipp")
         settle(3)
@@ -783,17 +794,15 @@ final class JarvisTests: RelayTestCase {
     /// Sprung, während der Schwung vom Hochwischen noch ausrollt, früh und spät. Die App löst ihn selbst aus
     /// (RELAY_UI_JARVIS_JUMP), der Test tippt nie: Bleibt der Verlauf oben, bleibt der Knopf stehen und der Test scheitert.
     func test41_JarvisJumpWhileDecelerating() {
-        let turns = 40
+        let turns = 20
         for delay in ["0.05", "0.8"] {
             openLongJarvis(turns, ["RELAY_UI_JARVIS_JUMP": delay])
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            from.press(forDuration: 0.02, thenDragTo: to, withVelocity: 2500, thenHoldForDuration: 0)
+            flingUp()
             XCTAssertTrue(jumpButtonGone(8), "Sprung \(delay) s nach Beginn des Ausrollens kam nicht am Ende an")
             settle(1)
             assertAtEnd(turns, "Sprung im Schwung (\(delay) s)")
             // der Sprung lief wirklich: ohne ihn stünde der Knopf nach demselben Wischer da
-            from.press(forDuration: 0.02, thenDragTo: to, withVelocity: 2500, thenHoldForDuration: 0)
+            flingUp()
             XCTAssertTrue(id("jarvisJumpEnd").waitForExistence(timeout: 5), "Gegenprobe: Der Wischer scrollt gar nicht hoch")
             settle(3)
             XCTAssertTrue(id("jarvisJumpEnd").exists, "Gegenprobe: Der Verlauf ging ohne Sprung ans Ende")
@@ -801,10 +810,41 @@ final class JarvisTests: RelayTestCase {
         }
     }
 
+    /// So viele Einträge wie auf Martins iPhone möglich sind (`JarvisHistory.cap`), Sprung im Schwung. XCUITest braucht
+    /// hier für jede Abfrage der Liste zu lange, deshalb gelten die Zahlen des Scrollbereichs, die die App selbst ins
+    /// Nutzungsprotokoll schreibt („Position von Ende“).
+    func test43_JarvisJumpWithFullHistory() {
+        launchConnected(extraEnv: ["RELAY_UI_JARVIS_TURNS": "200", "RELAY_UI_JARVIS_JUMP": "0.3"])
+        mainMenu("Jarvis fragen")
+        settle(15)
+        flingUp()
+        settle(6)
+        shot("jarvis-voll-am-ende")
+        func places(_ action: String) -> [[String]] {
+            rpcLog().filter { ($0["method"] as? String) == "usage_put" }
+                .flatMap { (($0["params"] as? [String: Any])?["items"] as? [[String: Any]]) ?? [] }
+                .filter { ($0["action"] as? String) == action }
+                .map { (($0["detail"] as? String) ?? "").components(separatedBy: CharacterSet(charactersIn: " ,")).filter { !$0.isEmpty } }
+        }
+        let end = Date().addingTimeInterval(90)  // die App schickt das Nutzungsprotokoll jede Minute
+        while places("ans ende: erreicht").isEmpty && places("ans ende: nicht erreicht").isEmpty && Date() < end { settle(1) }
+        let start = places("ans ende gesprungen"), done = places("ans ende: erreicht")
+        XCTAssertEqual(start.count, 1, "der Sprung wurde nicht genau einmal ausgelöst: \(start)")
+        XCTAssertEqual(done.count, 1, "das Ende wurde nicht erreicht, gestartet bei \(start)")
+        guard let s = start.first, let d = done.first, s.count >= 3, d.count >= 3, let from = Int(s[0]), let to = Int(s[2]) else {
+            XCTFail("Lage fehlt im Nutzungsprotokoll: \(start), \(done)"); return
+        }
+        XCTAssertEqual(s.last, "schwung", "der Schwung war beim Sprung schon vorbei: \(s)")
+        XCTAssertGreaterThan(to, 50_000, "der Verlauf ist nicht lang: \(s)")
+        XCTAssertGreaterThan(to - from, 100, "der Verlauf war gar nicht hochgescrollt: \(s)")
+        XCTAssertEqual(d[0], d[2], "der Verlauf steht nicht genau am Ende: \(d)")
+        XCTAssertFalse(d.contains("schwung"), "der Schwung läuft nach dem Sprung noch: \(d)")
+    }
+
     /// Der Verlauf springt nicht von selbst hoch: Senden, Antwort mit Bild und Dateimarken, die später größer werden,
     /// Tastatur auf und zu, Rückkehr aus dem Hintergrund. Hochgescrollt wird nie, also darf der Knopf nie erscheinen.
     func test42_JarvisStaysAtEnd() {
-        openLongJarvis(40)
+        openLongJarvis(20)
         func end(_ what: String) {
             XCTAssertFalse(id("jarvisJumpEnd").exists, "\(what): Der Verlauf ist von selbst hochgesprungen")
         }
@@ -822,7 +862,7 @@ final class JarvisTests: RelayTestCase {
         end("nach dem Hintergrund")
         let answer = app.textViews.matching(NSPredicate(format: "value CONTAINS[c] %@", "Und jetzt ohne Bild")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 5), "die letzte Antwort fehlt")
-        let pane = jarvisPane().frame
+        let pane = jarvisPane()
         XCTAssertTrue(answer.frame.minY > pane.minY && answer.frame.maxY < pane.maxY + 4, "die letzte Antwort steht nicht im Bild: \(answer.frame), Verlauf \(pane)")
         shot("jarvis-nach-hintergrund")
     }

@@ -2,6 +2,15 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.29 (2026-12-25)
+
+**Behoben**
+- Jarvis-Feld: Der Pfeil „Ans Ende springen“ verschwand beim Antippen, auch wenn der Verlauf oben stehen blieb. Jetzt führt ein Tipp ganz ans Ende, auch wenn der Verlauf vom Wischen noch rollt und auch bei langem Verlauf. Der Pfeil verschwindet erst, wenn das Ende im Bild steht.
+- Ändert sich die Höhe des Verlaufs, ohne dass eine Nachricht dazukommt (Bild geladen, Diktatzeile verschwindet), bleibt das Ende im Bild. Ganz langsames Hochscrollen zeigt jetzt auch den Pfeil.
+
+Hinweise:
+- Auf einem iPhone ist diese Version noch nicht ausprobiert. Warum der Verlauf auf Martins iPhone oben blieb, ist nicht sicher geklärt. Das Nutzungsprotokoll hält deshalb jetzt fest, ob ein Sprung das Ende erreicht und ob der Verlauf ohne Finger nach oben springt (nur Zahlen, kein Text).
+
 ## 0.4.28 (2026-12-22)
 
 **Neu**

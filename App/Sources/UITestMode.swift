@@ -9,6 +9,8 @@ import SwiftUI
 /// RELAY_UI_SIGN_DAYS und RELAY_UI_UPDATE (künstliches Ablaufdatum der Signatur, künstliche Version in der Quelle),
 /// RELAY_UI_KEEP (1: Einstellungen und Dateien des vorigen Starts bleiben, für Tests über einen Neustart der App hinweg),
 /// RELAY_UI_JARVIS_TURNS (n: ein langer Jarvis-Verlauf mit n hohen Antworten liegt schon da),
+/// RELAY_UI_JARVIS_SENTENCES (Sätze je Absatz darin, sonst 6: wenige, sehr hohe Antworten sind für XCUITest schneller
+/// abzufragen als viele kleine),
 /// RELAY_UI_JARVIS_JUMP (Sekunden: im Jarvis-Feld so lange nach Beginn des Ausrollens ans Ende springen).
 enum UITestMode {
     static let active = ProcessInfo.processInfo.arguments.contains("-relayUITest")
@@ -58,13 +60,13 @@ enum UITestMode {
     static let jarvisJumpDelay: Double? = active ? env["RELAY_UI_JARVIS_JUMP"].flatMap(Double.init) : nil
 
     /// Langer Jarvis-Verlauf mit hohen Antworten (Absätze, Liste, Codeblock, Tabelle).
-    private static func jarvisTurns(_ n: Int) -> [JarvisTurn] {
+    private static func jarvisTurns(_ n: Int, sentences: Int) -> [JarvisTurn] {
         let now = Date().timeIntervalSince1970
         return (1...n).map { i in
-            let para = String(repeating: "Das ist Absatz \(i) mit genug Text, damit er über mehrere Zeilen läuft. ", count: 6)
+            let para = String(repeating: "Das ist Absatz \(i) mit genug Text, damit er über mehrere Zeilen läuft. ", count: sentences)
             var a = "Antwort \(i).\n\n\(para)\n\n- erster Punkt\n- zweiter Punkt mit etwas mehr Text dahinter\n- dritter Punkt\n\n\(para)"
-            if i % 4 == 0 { a += "\n\n| Name | Wert |\n|---|---|\n| eins | \(i) |\n| zwei | 2 |\n\nNach der Tabelle." }
-            if i % 3 == 0 { a += "\n\n```\nlet wert = \(i)\nprint(wert)\n```" }
+            if i % 8 == 0 { a += "\n\n| Name | Wert |\n|---|---|\n| eins | \(i) |\n| zwei | 2 |\n\nNach der Tabelle." }
+            if i % 6 == 0 { a += "\n\n```\nlet wert = \(i)\nprint(wert)\n```" }
             return JarvisTurn(q: "Frage \(i)", a: a + "\n\nSchlusszeile \(i)", voice: false, ts: now - Double(n - i + 1) * 60)
         }
     }
@@ -86,7 +88,9 @@ enum UITestMode {
             d.set(Int(env["RELAY_UI_PORT"] ?? "22") ?? 22, forKey: "port")
             d.set(env["RELAY_UI_USER"] ?? "", forKey: "user")
         }
-        if let n = env["RELAY_UI_JARVIS_TURNS"].flatMap({ Int($0) }), n > 0 { JarvisStore.save(jarvisTurns(n)) }
+        if let n = env["RELAY_UI_JARVIS_TURNS"].flatMap({ Int($0) }), n > 0 {
+            JarvisStore.save(jarvisTurns(n, sentences: env["RELAY_UI_JARVIS_SENTENCES"].flatMap { Int($0) } ?? 6))
+        }
     }
 }
 
