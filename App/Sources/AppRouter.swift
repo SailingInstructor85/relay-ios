@@ -99,6 +99,7 @@ struct RouteView: View {
         case .vaultChat: VaultChatView()
         case .routines: RoutinesView()
         case .smartHome: SmartHomeView()
+        case .kino: KinoView()
         case .mail(let id): MailView(id: id)
         case .calendar: CalendarWeekView()
         }

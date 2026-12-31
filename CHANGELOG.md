@@ -2,6 +2,16 @@
 
 Versionen der iPhone-App Relay, neueste oben. Aus dem Abschnitt der getaggten Version entstehen der Release-Text auf GitHub und die Versionsbeschreibung in SideStore („Neu in dieser Version“). Je Version: **Neu**, **Geändert**, **Behoben**.
 
+## 0.4.30 (2026-12-31)
+
+**Neu**
+- Smart Home, Kinolicht: Der Kino-Modus lässt sich am iPhone ein- und ausschalten. Die Lampen folgen dann dem Bild des PCs.
+- Raumscan (iPhone Pro mit LiDAR): Einmal durch den Raum gehen, dann Fernseher und Lampen anpeilen. Der PC übernimmt Maße, Möbel und Lampen in seine Raumskizze.
+- Raumvideo: bis zu 60 Sekunden ohne Ton, mit festem Weißabgleich und fester Belichtung. Es geht nur an den PC und dient dem Vergleich der Lampen mit dem Bild.
+
+Hinweise:
+- Raumscan und Raumvideo sind auf einem iPhone noch nicht ausprobiert, der Simulator hat weder LiDAR noch Kamera.
+
 ## 0.4.29 (2026-12-25)
 
 **Behoben**

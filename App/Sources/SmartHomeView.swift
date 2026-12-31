@@ -31,6 +31,21 @@ struct SmartHomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     lightSection(connected: connected)
+                    MoreGroup {
+                        NavigationLink(value: Route.kino) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "sparkles.tv").font(.system(size: 17)).foregroundStyle(RelayColor.primary)
+                                    .frame(width: 28).accessibilityHidden(true)
+                                Text("Kinolicht").font(RelayFont.bodyLarge).foregroundStyle(RelayColor.onSurface)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(RelayColor.outline).accessibilityHidden(true)
+                            }
+                            .padding(.horizontal, 12).frame(minHeight: RelaySpace.optionMinHeight).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("smartHome.kino")
+                    }
+                    .padding(.top, 10)
                     heatingSection(connected: connected)
                     SectionLabel(title: "Fernseher")
                     MoreGroup {

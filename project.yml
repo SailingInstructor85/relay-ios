@@ -10,7 +10,7 @@ packages:
     path: RelayCore
 settings:
   base:
-    MARKETING_VERSION: "0.4.29"
+    MARKETING_VERSION: "0.4.30"
     CURRENT_PROJECT_VERSION: "3"
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: ""
@@ -34,7 +34,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSLocalNetworkUsageDescription: Relay verbindet sich per SSH mit deinem Desktop im lokalen Netz.
-        NSCameraUsageDescription: Mit der Kamera aufgenommene Fotos können an eine Sitzung auf dem Desktop geschickt werden.
+        NSCameraUsageDescription: Mit der Kamera aufgenommene Fotos können an eine Sitzung auf dem Desktop geschickt werden. Raumscan und Raumvideo für Kinolicht gehen nur an deinen Desktop.
         NSPhotoLibraryUsageDescription: Fotos können an eine Sitzung auf dem Desktop geschickt werden. Mit Telefonzugriff lesen Agenten die neuesten Fotos, wenn du den Bereich Fotos einschaltest.
         NSMicrophoneUsageDescription: Relay hört zu, wenn du aufs Mikrofon tippst oder im Sprachmodus antwortest.
         NSSpeechRecognitionUsageDescription: Deine Sprache wird auf dem iPhone in Text umgewandelt und an Jarvis, eine Sitzung oder als Antwort auf eine Rückfrage geschickt.

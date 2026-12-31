@@ -1005,6 +1005,18 @@ def rpc_smart_home(p):
     device, action = p.get("device"), p.get("action")
     if device == "heating":
         return rpc_smart_home_heating(p)
+    if device == "kino":
+        if action not in ("status", "on", "off", "room", "video"):
+            raise RpcError("bad action")
+
+        def f(st):
+            if action != "status":
+                st["sent"].append({"smart_home": p})
+            if action in ("on", "off"):
+                st["kino"] = action == "on"
+            return bool(st.get("kino"))
+        on = mutate(f)
+        return {"ok": True, "text": f"Kino-Modus ist {'an' if on else 'aus'}.", "on": on, "lamps": ["Lampe links", "Lampe rechts"], "time": time.time()}
     if device == "light":
         room, _, scene = str(action).partition(".")
         if scene not in LIGHT_SCENES.get(room, ()):

@@ -253,6 +253,28 @@ final class TabTests: RelayTestCase {
         shot("smarthome-licht-fehler")
     }
 
+    /// Kinolicht: Der Kino-Modus geht als fester Aktionsname an den PC. Im Simulator fehlen LiDAR und Kamera, dort
+    /// erklärt die Seite, was fehlt, statt eine leere Ansicht zu öffnen.
+    func test18_Kinolicht() {
+        launchConnected()
+        showTab(Self.tabMore)
+        tap("Smart Home", 5)
+        XCTAssertTrue(reveal("Kinolicht"), "Zeile Kinolicht nicht erreichbar")
+        tapID("smartHome.kino")
+        expect("Raum scannen", 5)
+        tapID("kino.on")
+        XCTAssertTrue(mockReceived("smart_home", where: { ($0["device"] as? String) == "kino" && ($0["action"] as? String) == "on" }),
+                      "Kino-Modus nicht eingeschaltet")
+        expect("Kino-Modus ist an", 6)
+        shot("kinolicht")
+        tapID("kino.scan")
+        expect("kann keinen Raum scannen", 4)
+        tapID("kino.film")
+        expect("hat keine Kamera", 4)
+        tapID("kino.off")
+        expect("Kino-Modus ist aus", 6)
+    }
+
     /// Heizung steht zwischen Licht und Fernseher: Die Werte kommen beim Öffnen von der Fritzbox. Plus schickt ein
     /// halbes Grad mehr für den Raum, die Rückmeldung sagt „an die Fritzbox gesendet“ und nennt die Wartezeit des
     /// Reglers. Das Badezimmer steht auf „aus“: Ein Tipp auf den Sollwert öffnet die Auswahl, „Senden“ schickt 20 Grad.
